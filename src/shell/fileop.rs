@@ -4,10 +4,12 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use windows::Win32::Foundation::{E_ABORT, E_INVALIDARG, ERROR_ALREADY_EXISTS};
 use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY;
-use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx};
+use windows::Win32::System::Com::{
+    CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+};
 use windows::Win32::UI::Shell::{
-    FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_RENAMEONCOLLISION, FOF_SILENT, FileOperation, IFileOperation, IShellItem,
-    SHCreateItemFromParsingName,
+    FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_RENAMEONCOLLISION, FOF_SILENT,
+    FileOperation, IFileOperation, IShellItem, SHCreateItemFromParsingName,
 };
 use windows::core::{Error, PCWSTR, Result};
 
@@ -77,7 +79,10 @@ fn run(ui: Ui, queue: impl FnOnce(&IFileOperation) -> Result<()>, recycle: bool)
         op.PerformOperations()?;
         // With error windows off, a failed item and a Cancel click both end up here.
         if op.GetAnyOperationsAborted()?.as_bool() {
-            return Err(Error::new(E_ABORT, "Not everything was done: it was cancelled, in use, or access was denied."));
+            return Err(Error::new(
+                E_ABORT,
+                "Not everything was done: it was cancelled, in use, or access was denied.",
+            ));
         }
         Ok(())
     }
@@ -92,7 +97,19 @@ pub fn new_folder(parent: &Path, name: &str, ui: Ui) -> Result<()> {
     let parent_item = item(parent)?;
     let name = wide(OsStr::new(name));
     // SAFETY: `name` ends in a zero and outlives the call.
-    run(ui, |op| unsafe { op.NewItem(&parent_item, FILE_ATTRIBUTE_DIRECTORY.0, PCWSTR(name.as_ptr()), PCWSTR::null(), None) }, false)
+    run(
+        ui,
+        |op| unsafe {
+            op.NewItem(
+                &parent_item,
+                FILE_ATTRIBUTE_DIRECTORY.0,
+                PCWSTR(name.as_ptr()),
+                PCWSTR::null(),
+                None,
+            )
+        },
+        false,
+    )
 }
 
 /// Callers validate user-typed names; undo passes names read from disk, which must always work.
@@ -103,9 +120,16 @@ pub fn rename(path: &Path, new_name: &str, ui: Ui) -> Result<Undo> {
     let source = item(path)?;
     let name = wide(OsStr::new(new_name));
     // SAFETY: `name` ends in a zero and outlives the call.
-    run(ui, |op| unsafe { op.RenameItem(&source, PCWSTR(name.as_ptr()), None) }, false)?;
+    run(
+        ui,
+        |op| unsafe { op.RenameItem(&source, PCWSTR(name.as_ptr()), None) },
+        false,
+    )?;
     let to = path.with_file_name(new_name);
-    Ok(Undo::Rename { from: path.to_path_buf(), to })
+    Ok(Undo::Rename {
+        from: path.to_path_buf(),
+        to,
+    })
 }
 
 /// Copy items into a folder. The result lists only copies that are new, so undo never touches
@@ -114,7 +138,11 @@ pub fn copy(items: &[PathBuf], dest: &Path, ui: Ui) -> Result<Option<Undo>> {
     let fresh = free_targets(items, dest);
     let dest_item = item(dest)?;
     transfer(ui, items, &dest_item, false)?;
-    let created: Vec<PathBuf> = fresh.into_iter().map(|(_, to)| to).filter(|to| to.exists()).collect();
+    let created: Vec<PathBuf> = fresh
+        .into_iter()
+        .map(|(_, to)| to)
+        .filter(|to| to.exists())
+        .collect();
     Ok((!created.is_empty()).then_some(Undo::Copy { created }))
 }
 
@@ -122,14 +150,25 @@ pub fn move_to(items: &[PathBuf], dest: &Path, ui: Ui) -> Result<Option<Undo>> {
     let fresh = free_targets(items, dest);
     let dest_item = item(dest)?;
     transfer(ui, items, &dest_item, true)?;
-    let moved: Vec<(PathBuf, PathBuf)> = fresh.into_iter().filter(|(from, to)| to.exists() && !from.exists()).collect();
+    let moved: Vec<(PathBuf, PathBuf)> = fresh
+        .into_iter()
+        .filter(|(from, to)| to.exists() && !from.exists())
+        .collect();
     Ok((!moved.is_empty()).then_some(Undo::Move { moved }))
 }
 
 pub fn delete(items: &[PathBuf], how: Delete, ui: Ui) -> Result<()> {
     let shell_items = items.iter().map(|p| item(p)).collect::<Result<Vec<_>>>()?;
     // SAFETY: every item is a live shell item.
-    run(ui, |op| shell_items.iter().try_for_each(|i| unsafe { op.DeleteItem(i, None) }), how == Delete::RecycleBin)
+    run(
+        ui,
+        |op| {
+            shell_items
+                .iter()
+                .try_for_each(|i| unsafe { op.DeleteItem(i, None) })
+        },
+        how == Delete::RecycleBin,
+    )
 }
 
 pub fn undo(record: &Undo, delete_copies: Delete, ui: Ui) -> Result<()> {
@@ -156,7 +195,11 @@ fn transfer(ui: Ui, items: &[PathBuf], dest: &IShellItem, is_move: bool) -> Resu
         ui,
         |op| {
             sources.iter().try_for_each(|s| unsafe {
-                if is_move { op.MoveItem(s, dest, PCWSTR::null(), None) } else { op.CopyItem(s, dest, PCWSTR::null(), None) }
+                if is_move {
+                    op.MoveItem(s, dest, PCWSTR::null(), None)
+                } else {
+                    op.CopyItem(s, dest, PCWSTR::null(), None)
+                }
             })
         },
         false,
@@ -166,7 +209,11 @@ fn transfer(ui: Ui, items: &[PathBuf], dest: &IShellItem, is_move: bool) -> Resu
 /// (item, where it lands in `dest`) for items whose name is free there; taken names are left out.
 fn free_targets(items: &[PathBuf], dest: &Path) -> Vec<(PathBuf, PathBuf)> {
     let landing = |p: &PathBuf| Some((p.clone(), dest.join(p.file_name()?)));
-    items.iter().filter_map(landing).filter(|(_, to)| !to.exists()).collect()
+    items
+        .iter()
+        .filter_map(landing)
+        .filter(|(_, to)| !to.exists())
+        .collect()
 }
 
 #[cfg(test)]
@@ -245,7 +292,9 @@ mod tests {
         let to = t.0.join("to");
         fs::create_dir_all(&to).unwrap();
         let a = file(&t.0, "a.txt", "m");
-        let record = move_to(std::slice::from_ref(&a), &to, HIDE).unwrap().unwrap();
+        let record = move_to(std::slice::from_ref(&a), &to, HIDE)
+            .unwrap()
+            .unwrap();
         assert!(!a.exists() && to.join("a.txt").exists());
         undo(&record, Delete::Permanent, HIDE).unwrap();
         assert!(a.exists() && !to.join("a.txt").exists());
@@ -274,8 +323,13 @@ mod tests {
         let t = TempDir::new("fo-locked");
         let a = file(&t.0, "a.txt", "x");
         // Share mode 0 means no other process may open, rename or delete the file.
-        let _held = fs::OpenOptions::new().read(true).share_mode(0).open(&a).unwrap();
-        let result = delete(std::slice::from_ref(&a), Delete::Permanent, HIDE);        assert!(a.exists(), "a locked file must stay");
+        let _held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&a)
+            .unwrap();
+        let result = delete(std::slice::from_ref(&a), Delete::Permanent, HIDE);
+        assert!(a.exists(), "a locked file must stay");
         assert!(result.is_err(), "the failure must be reported");
     }
 }

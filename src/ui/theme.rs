@@ -1,94 +1,123 @@
-use crate::shell::appearance::{self, Appearance};
+use crate::shell::appearance::{self, Appearance, Backdrop};
+use crate::ui::tokens::{self, Palette};
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::*;
 
-const FONT: &str = "Segoe UI Variable Text";
+/// Preferred first. GPUI lists DirectWrite family names, so which of these exist is checked at start-up.
+const FONTS: [&str; 3] = ["Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI"];
 
-fn rgb_alpha((r, g, b): (u8, u8, u8), alpha: f32) -> Hsla {
-    let mut color = Hsla::from(rgba(u32::from(r) << 24 | u32::from(g) << 16 | u32::from(b) << 8 | 0xFF));
-    color.a = alpha;
-    color
+/// The first preferred family the system has, if any.
+pub fn pick_font(installed: &[String]) -> Option<&'static str> {
+    FONTS
+        .into_iter()
+        .find(|want| installed.iter().any(|name| name == want))
 }
 
 /// Follows the Windows light or dark setting and accent colour. The window, title bar, sidebar and
-/// tab strip are left see-through so the Mica backdrop shows; only the file list gets a layer.
-pub fn apply(cx: &mut App) {
+/// tab strip are left see-through so the backdrop shows; only the file list gets a layer.
+pub fn apply(cx: &mut App, backdrop: Backdrop) {
     let Appearance { dark, accent } = appearance::read();
-    Theme::change(if dark { ThemeMode::Dark } else { ThemeMode::Light }, None, cx);
-    let font_installed = cx.text_system().all_font_names().iter().any(|name| name == FONT);
+    Theme::change(
+        if dark {
+            ThemeMode::Dark
+        } else {
+            ThemeMode::Light
+        },
+        None,
+        cx,
+    );
+    let installed = cx.text_system().all_font_names();
+    let font = pick_font(&installed);
+    eprintln!(
+        "cairn: font {} ({} families listed)",
+        font.unwrap_or("system default"),
+        installed.len()
+    );
+    let p = Palette::new(dark, accent, backdrop);
     Theme::update(cx, |theme| {
-        let clear = rgb_alpha((0, 0, 0), 0.);
-        let (layer, hover) = if dark { (rgb_alpha((0x20, 0x20, 0x20), 0.75), rgb_alpha((255, 255, 255), 0.07)) } else { (rgb_alpha((255, 255, 255), 0.65), rgb_alpha((0, 0, 0), 0.05)) };
-        let selected = rgb_alpha(accent, if dark { 0.40 } else { 0.28 });
-        theme.background = clear;
-        theme.title_bar = clear;
-        theme.title_bar_border = clear;
-        theme.sidebar = clear;
-        theme.sidebar_border = clear;
-        theme.window_border = clear;
-        theme.tab_bar = clear;
-        theme.tab = clear;
-        theme.tab_active = layer;
-        theme.table = layer;
-        theme.table_even = layer;
-        // The header sits on the same layer as the rows so its text stays readable on a light backdrop.
-        theme.table_head = layer;
-        theme.table_head_foreground = theme.foreground;
-        theme.table_hover = hover;
-        theme.list_hover = hover;
-        theme.table_active = selected;
-        theme.list_active = selected;
-        theme.sidebar_accent = selected;
-        theme.primary = rgb_alpha(accent, 1.);
-        theme.ring = rgb_alpha(accent, 1.);
-        theme.selection = selected;
-        if font_installed {
-            theme.font_family = FONT.into();
+        theme.background = p.surface;
+        theme.title_bar = p.surface;
+        theme.title_bar_border = p.surface;
+        theme.sidebar = p.surface;
+        theme.sidebar_border = p.surface;
+        theme.window_border = p.surface;
+        theme.tab_bar = p.surface;
+        theme.tab = p.surface;
+        theme.tab_active = p.layer;
+        theme.table = p.layer;
+        theme.table_even = p.layer;
+        theme.table_head = p.layer;
+        theme.table_head_foreground = p.text_secondary;
+        theme.table_hover = gpui_kit::transparent_black();
+        theme.list_hover = p.hover;
+        theme.table_active = gpui_kit::transparent_black();
+        theme.list_active = p.selected;
+        theme.sidebar_accent = p.selected;
+        theme.muted_foreground = p.text_secondary;
+        theme.border = p.stroke;
+        theme.danger = p.danger;
+        theme.primary = p.accent;
+        theme.ring = p.focus;
+        theme.selection = p.selected;
+        theme.font_size = tokens::TEXT_BODY;
+        if let Some(font) = font {
+            theme.font_family = font.into();
         }
     });
 }
 
 #[cfg(test)]
 mod tests {
-    use super::apply;
+    use super::{apply, pick_font};
     use crate::shell::appearance;
+    use crate::ui::tokens::contrast;
     use gpui_kit::TestAppContext;
-    use gpui_kit::Hsla;
-    use gpui_kit::Rgba;
     use gpui_kit::component::ActiveTheme as _;
 
-    fn luminance(c: [f32; 3]) -> f32 {
-        let lin = |v: f32| if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
-        0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|n| n.to_string()).collect()
     }
 
-    fn over(top: Hsla, under: [f32; 3]) -> [f32; 3] {
-        let t = Rgba::from(top);
-        [t.r * t.a + under[0] * (1. - t.a), t.g * t.a + under[1] * (1. - t.a), t.b * t.a + under[2] * (1. - t.a)]
-    }
-
-    fn contrast(text: Hsla, layer: Hsla, backdrop: f32) -> f32 {
-        let under = over(layer, [backdrop; 3]);
-        let t = Rgba::from(text);
-        let (a, b) = (luminance([t.r, t.g, t.b]) + 0.05, luminance(under) + 0.05);
-        a.max(b) / a.min(b)
+    #[test]
+    fn the_font_is_the_best_listed_segoe_family() {
+        let all = names(&[
+            "Arial",
+            "Segoe UI",
+            "Segoe UI Variable Text",
+            "Segoe UI Variable",
+        ]);
+        assert_eq!(pick_font(&all), Some("Segoe UI Variable Text"));
+        assert_eq!(
+            pick_font(&names(&["Segoe UI Variable", "Segoe UI"])),
+            Some("Segoe UI Variable")
+        );
+        assert_eq!(pick_font(&names(&["Arial", "Segoe UI"])), Some("Segoe UI"));
+        assert_eq!(pick_font(&names(&["Arial"])), None);
+        assert_eq!(pick_font(&[]), None);
     }
 
     #[gpui_kit::test]
     fn the_backdrop_shows_through_and_the_list_has_a_layer(cx: &mut TestAppContext) {
         cx.update(|cx| {
             gpui_kit::init(cx);
-            apply(cx);
+            apply(cx, crate::shell::appearance::Backdrop::Dwm);
             let theme = cx.theme();
             assert_eq!(theme.is_dark(), appearance::read().dark);
             assert_eq!(theme.title_bar.a, 0.);
-            assert_eq!(theme.tokens.sidebar.color.a, 0., "the sidebar token follows the colour");
+            assert_eq!(
+                theme.tokens.sidebar.color.a, 0.,
+                "the sidebar token follows the colour"
+            );
             assert!(theme.table.a > 0. && theme.table.a < 1.);
             assert!(theme.popover.a > 0.9, "popups must stay readable");
             assert_eq!(theme.table_head, theme.table);
             // Acrylic can be anything from black to white behind the layer; the worst case must still read.
             for backdrop in [0., 0.25, 0.5, 0.75, 1.] {
-                for text in [theme.table_head_foreground, theme.foreground] {
+                for text in [
+                    theme.table_head_foreground,
+                    theme.muted_foreground,
+                    theme.foreground,
+                ] {
                     let ratio = contrast(text, theme.table, backdrop);
                     assert!(ratio >= 4.5, "contrast {ratio} on a backdrop of {backdrop}");
                 }

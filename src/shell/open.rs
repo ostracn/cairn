@@ -1,6 +1,9 @@
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
-use windows::Win32::UI::Shell::{SEE_MASK_FLAG_NO_UI, SEE_MASK_INVOKEIDLIST, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
+use windows::Win32::UI::Shell::{
+    SEE_MASK_FLAG_NO_UI, SEE_MASK_INVOKEIDLIST, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
+    ShellExecuteExW,
+};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{PCWSTR, w};
 
@@ -13,7 +16,11 @@ pub fn open(path: &Path) -> windows::core::Result<()> {
 /// Show the Windows Properties dialog.
 pub fn properties(path: &Path) -> windows::core::Result<()> {
     // The dialog belongs to this process, so the call must not return before it is up.
-    run(path, w!("properties"), SEE_MASK_INVOKEIDLIST | SEE_MASK_NOASYNC)
+    run(
+        path,
+        w!("properties"),
+        SEE_MASK_INVOKEIDLIST | SEE_MASK_NOASYNC,
+    )
 }
 
 fn run(path: &Path, verb: PCWSTR, mask: u32) -> windows::core::Result<()> {

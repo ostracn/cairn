@@ -20,7 +20,10 @@ pub fn drives() -> Vec<Place> {
         .filter(|bit| mask & (1 << bit) != 0)
         .map(|bit| {
             let root = format!("{}:\\", (b'A' + bit) as char);
-            Place { name: root.clone(), path: PathBuf::from(root) }
+            Place {
+                name: root.clone(),
+                path: PathBuf::from(root),
+            }
         })
         .collect()
 }
@@ -38,7 +41,12 @@ pub fn known_folders() -> Vec<Place> {
     ];
     folders
         .into_iter()
-        .filter_map(|(name, id)| Some(Place { name: name.to_string(), path: known_folder(&id)? }))
+        .filter_map(|(name, id)| {
+            Some(Place {
+                name: name.to_string(),
+                path: known_folder(&id)?,
+            })
+        })
         .collect()
 }
 
