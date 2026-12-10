@@ -6,8 +6,6 @@ use std::path::{Path, PathBuf};
 pub struct Settings {
     pub transparency: bool,
     /// Key text to command name, in file order; `None` removes that key's default.
-    // Read by the shortcut table in group 4.
-    #[allow(dead_code)]
     pub shortcuts: Vec<(String, Option<String>)>,
 }
 

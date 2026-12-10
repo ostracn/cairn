@@ -25,10 +25,10 @@
 
 ## 4. Shortcuts as data
 
-- [ ] 4.1 Add `src/model/keymap.rs`: the default table from the keyboard-shortcuts spec and a pure `merge(defaults, overrides)` that returns bindings plus error messages; unit-test replace, add, `null` removal, unknown command and bad key
-- [ ] 4.2 Give every action a stable command name and build the GPUI bindings from the merged table with `KeyBinding::load`, replacing the fixed list in `app.rs`; test that every default names a real action and that every action has at least one default
-- [ ] 4.3 Reload when cairn's window becomes active and the file's modified time changed; verify with a headless test that changes the file and triggers activation
-- [ ] 4.4 Make sure text inputs keep their own keys (Space, Backspace, Home, End, Ctrl+A) when a binding uses them; verify with a headless test typing in the filter box
+- [x] 4.1 Add `src/model/keymap.rs`: the default table from the keyboard-shortcuts spec and a pure `merge(defaults, overrides)` that returns bindings plus error messages; unit-test replace, add, `null` removal, unknown command and bad key
+- [x] 4.2 Give every action a stable command name and build the GPUI bindings from the merged table with `KeyBinding::load`, replacing the fixed list in `app.rs`; test that every default names a real action and that every action has at least one default
+- [x] 4.3 Reload when cairn's window becomes active and the file's modified time changed; verify with a headless test that changes the file and triggers activation
+- [x] 4.4 Make sure text inputs keep their own keys (Space, Backspace, Home, End, Ctrl+A) when a binding uses them; verify with a headless test typing in the filter box
 
 ## 5. Excel-style selection
 
