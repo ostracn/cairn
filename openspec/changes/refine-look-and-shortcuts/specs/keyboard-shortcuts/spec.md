@@ -25,6 +25,7 @@ Every keyboard-reachable command SHALL have a stable name, and cairn SHALL bind 
 | toggle_selection | Ctrl+Space |
 | add_to_selection_mode | Shift+F8 |
 | extend_mode | F8 |
+| toggle_in_mode | Space, only while add-to-selection mode is on and no text box has focus |
 | move_up / move_down / move_home / move_end / page_up / page_down | Up, Down, Home, End, PageUp, PageDown |
 | move_first / move_last | Ctrl+Up or Ctrl+Home / Ctrl+Down or Ctrl+End |
 | extend_up / extend_down / extend_home / extend_end / extend_page_up / extend_page_down / extend_first / extend_last | the same keys with Shift |

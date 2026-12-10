@@ -39,12 +39,12 @@
 
 ## 6. Shortcut list and lessons
 
-- [ ] 6.1 F1 shows each command with its keys, marks user-set keys, and has an "Open settings file" button that creates the file with a working example if missing; headless test for the list contents
-- [ ] 6.2 Write `docs/learn/09-settings-and-shortcuts.md` (serde, the merge function, GPUI actions and key contexts) and `docs/learn/10-design-tokens.md` (tokens, contrast, focus); verify the file:line pointers
+- [x] 6.1 F1 shows each command with its keys, marks user-set keys, and has an "Open settings file" button that creates the file with a working example if missing; headless test for the list contents
+- [x] 6.2 Write `docs/learn/09-settings-and-shortcuts.md` (serde, the merge function, GPUI actions and key contexts) and `docs/learn/10-design-tokens.md` (tokens, contrast, focus); verify the file:line pointers
 
 ## 7. Integration checks
 
-- [ ] 7.1 `cargo clippy --all-targets -- -D warnings` and `cargo test` pass
+- [x] 7.1 `cargo clippy --all-targets -- -D warnings` and `cargo test` pass
 - [ ] 7.2 Add the new scenarios to a `checks.md` table as in add-explorer-core, citing tests or listing hand checks
 - [ ] 7.3 Update the README: settings file, the shortcut table, and the transparency switch
 

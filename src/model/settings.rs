@@ -18,6 +18,26 @@ impl Default for Settings {
     }
 }
 
+/// What a new settings file holds: the defaults written out, plus one working shortcut.
+pub const EXAMPLE: &str =
+    "{\n  \"transparency\": true,\n  \"shortcuts\": {\n    \"ctrl-d\": \"delete\"\n  }\n}\n";
+
+/// Creates the file with `EXAMPLE` only when it is missing; an existing file is never touched.
+pub fn ensure_file(path: &Path) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+    {
+        Ok(mut file) => std::io::Write::write_all(&mut file, EXAMPLE.as_bytes()),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
 pub fn path() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|dir| PathBuf::from(dir).join("cairn").join("settings.json"))
 }
@@ -155,5 +175,27 @@ mod tests {
         assert!(!settings.transparency);
         assert_eq!(problems.len(), 1);
         assert!(problems[0].contains("colour"));
+    }
+
+    #[test]
+    fn ensure_file_writes_a_working_example_once_and_never_overwrites() {
+        let dir = TempDir::new("settings-ensure");
+        let file = dir.0.join("cairn").join("settings.json");
+        ensure_file(&file).unwrap();
+        let (settings, problems) = load_from(&file);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(
+            settings.shortcuts,
+            [("ctrl-d".to_string(), Some("delete".to_string()))]
+        );
+        let (_, rejected) =
+            crate::model::keymap::merge(crate::model::keymap::defaults(), &settings.shortcuts);
+        assert!(rejected.is_empty());
+        std::fs::write(&file, "{\"transparency\": false}").unwrap();
+        ensure_file(&file).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "{\"transparency\": false}"
+        );
     }
 }

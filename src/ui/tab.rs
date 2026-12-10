@@ -1028,17 +1028,18 @@ impl Render for Tab {
                             .accessibility_label("Refresh")
                             .on_click(cx.listener(|tab, _, window, cx| tab.refresh(window, cx))),
                     )
-                    .child(
-                        div()
-                            .flex_1()
-                            .px(tokens::SP_4)
-                            .child(field(&self.address, "Address", window, cx)),
-                    )
-                    .child(
-                        div()
-                            .w(tokens::FILTER_WIDTH)
-                            .child(field(&self.filter, "Filter", window, cx)),
-                    )
+                    .child(div().flex_1().px(tokens::SP_4).child(field(
+                        &self.address,
+                        "Address",
+                        window,
+                        cx,
+                    )))
+                    .child(div().w(tokens::FILTER_WIDTH).child(field(
+                        &self.filter,
+                        "Filter",
+                        window,
+                        cx,
+                    )))
                     .child(
                         div().pl(tokens::SP_24).child(
                             Switch::new("hidden")
@@ -2033,7 +2034,10 @@ mod tests {
         let first = at(&tab, cx, Some(0)).expect("the list has been laid out");
         let third = at(&tab, cx, Some(2)).unwrap();
         assert_eq!(third.0, first.0);
-        assert!(third.1 > first.1, "a lower row opens lower: {first:?} {third:?}");
+        assert!(
+            third.1 > first.1,
+            "a lower row opens lower: {first:?} {third:?}"
+        );
     }
 
     #[gpui_kit::test]
@@ -2048,7 +2052,10 @@ mod tests {
         });
         cx.run_until_parked();
         cx.update(|window, cx| window.input("x", cx));
-        assert_eq!(tab.read_with(cx, |t, cx| t.filter.read(cx).value().to_string()), "x");
+        assert_eq!(
+            tab.read_with(cx, |t, cx| t.filter.read(cx).value().to_string()),
+            "x"
+        );
         let typed = tab.read_with(cx, |t, cx| t.address.read(cx).value().to_string());
         assert!(!typed.is_empty());
         cx.update(|window, cx| {
@@ -2059,6 +2066,9 @@ mod tests {
         });
         cx.run_until_parked();
         cx.update(|window, cx| window.input("y", cx));
-        assert_eq!(tab.read_with(cx, |t, cx| t.address.read(cx).value().to_string()), "y");
+        assert_eq!(
+            tab.read_with(cx, |t, cx| t.address.read(cx).value().to_string()),
+            "y"
+        );
     }
 }

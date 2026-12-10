@@ -130,7 +130,7 @@ mod tests {
     }
 
     // Commands whose action does not exist yet; each one turns on when its action is added.
-    const PENDING: [&str; 1] = ["show_shortcuts"];
+    const PENDING: [&str; 0] = [];
 
     fn check_defaults(cx: &mut App) {
         gpui_kit::init(cx);

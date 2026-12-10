@@ -202,8 +202,64 @@ pub const COMMANDS: &[Command] = &[
     cmd("forward", Some("cairn::GoForward"), "Tab", &["alt-right"]),
     cmd("up", Some("cairn::GoUp"), "Tab", &["alt-up", "backspace"]),
     cmd("cancel", Some("cairn::CancelPrompt"), "Tab", &["escape"]),
-    cmd("show_shortcuts", None, "Explorer", &["f1"]),
+    cmd(
+        "show_shortcuts",
+        Some("cairn::ShowShortcuts"),
+        "Explorer",
+        &["f1"],
+    ),
 ];
+
+/// One line of the F1 list: a command and every key bound to it, each marked when it is the user's own.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ListRow {
+    pub name: &'static str,
+    pub keys: Vec<(String, bool)>,
+}
+
+/// Every command in table order with its keys from the merged bindings; a command whose keys were
+/// all removed is still listed, with none.
+pub fn listing(bindings: &[Binding]) -> Vec<ListRow> {
+    COMMANDS
+        .iter()
+        .map(|c| ListRow {
+            name: c.name,
+            keys: bindings
+                .iter()
+                .filter(|b| b.command == c.name)
+                .map(|b| (display_key(&b.key), b.user))
+                .collect(),
+        })
+        .collect()
+}
+
+/// `ctrl-shift-n` as `Ctrl+Shift+N`; several strokes stay separated by a space.
+pub fn display_key(key: &str) -> String {
+    key.split_whitespace()
+        .map(|stroke| {
+            let mut rest = stroke;
+            let mut parts: Vec<String> = Vec::new();
+            while let Some((word, tail)) = rest.split_once('-') {
+                if modifier(word).is_none() || tail.is_empty() {
+                    break;
+                }
+                parts.push(capital(word));
+                rest = tail;
+            }
+            parts.push(capital(rest));
+            parts.join("+")
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn capital(word: &str) -> String {
+    let mut chars = word.chars();
+    chars
+        .next()
+        .map(|c| c.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
 
 pub fn command(name: &str) -> Option<&'static Command> {
     COMMANDS.iter().find(|c| c.name == name)
@@ -441,5 +497,38 @@ mod tests {
         assert_eq!(context("Tab", "backspace"), "Tab");
         assert_eq!(context("Explorer", "ctrl--"), "Explorer");
         assert_eq!(context("Tab", "-"), "Tab && !Input");
+    }
+
+    #[test]
+    fn the_list_shows_every_command_and_marks_the_users_keys() {
+        let (merged, _) = merge(
+            defaults(),
+            &over(&[("ctrl-d", Some("delete")), ("f9", None)]),
+        );
+        let rows = listing(&merged);
+        assert_eq!(rows.len(), COMMANDS.len());
+        let delete = rows.iter().find(|r| r.name == "delete").unwrap();
+        assert_eq!(
+            delete.keys,
+            [
+                ("Delete".to_string(), false),
+                ("Ctrl+-".to_string(), false),
+                ("Ctrl+D".to_string(), true)
+            ]
+        );
+        let refresh = rows.iter().find(|r| r.name == "refresh").unwrap();
+        assert_eq!(refresh.keys, [("F5".to_string(), false)]);
+        let toggle = rows.iter().find(|r| r.name == "toggle_in_mode").unwrap();
+        assert_eq!(toggle.keys, [("Space".to_string(), false)]);
+        let help = rows.iter().find(|r| r.name == "show_shortcuts").unwrap();
+        assert_eq!(help.keys, [("F1".to_string(), false)]);
+    }
+
+    #[test]
+    fn keys_read_well() {
+        assert_eq!(display_key("ctrl-shift-="), "Ctrl+Shift+=");
+        assert_eq!(display_key("ctrl--"), "Ctrl+-");
+        assert_eq!(display_key("pagedown"), "Pagedown");
+        assert_eq!(display_key("ctrl-k ctrl-c"), "Ctrl+K Ctrl+C");
     }
 }

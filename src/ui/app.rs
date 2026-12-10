@@ -1,3 +1,5 @@
+use crate::model::{keymap, settings};
+use crate::shell::open;
 use crate::shell::places::{self, Place};
 use crate::ui::tab::Tab;
 use crate::ui::tokens;
@@ -61,7 +63,8 @@ actions!(
         Find,
         ContextMenu,
         GoBack,
-        GoForward
+        GoForward,
+        ShowShortcuts
     ]
 );
 
@@ -81,6 +84,8 @@ pub struct Explorer {
     focus: FocusHandle,
     // Settings problems shown above the list until dismissed.
     problems: Vec<String>,
+    // The F1 list while it is open.
+    shortcuts: Option<Vec<keymap::ListRow>>,
 }
 
 impl Explorer {
@@ -94,6 +99,7 @@ impl Explorer {
             drives: places::drives(),
             focus,
             problems: Vec::new(),
+            shortcuts: None,
         };
         explorer.new_tab(window, cx);
         super::keys::watch(window, cx);
@@ -107,6 +113,110 @@ impl Explorer {
 
     pub fn set_problems(&mut self, problems: Vec<String>) {
         self.problems = problems;
+    }
+
+    #[cfg(test)]
+    pub fn shortcut_rows(&self) -> Option<&[keymap::ListRow]> {
+        self.shortcuts.as_deref()
+    }
+
+    /// F1: shows the list built from the defaults and the settings file as it is now, or hides it.
+    fn toggle_shortcuts(&mut self, cx: &mut Context<Self>) {
+        if self.shortcuts.is_some() {
+            self.shortcuts = None;
+        } else {
+            self.show_shortcuts(&settings::load().0.shortcuts);
+        }
+        cx.notify();
+    }
+
+    fn show_shortcuts(&mut self, overrides: &[(String, Option<String>)]) {
+        let (merged, _) = keymap::merge(keymap::defaults(), overrides);
+        self.shortcuts = Some(keymap::listing(&merged));
+    }
+
+    fn open_settings_file(&mut self, cx: &mut Context<Self>) {
+        let result = match settings::path() {
+            Some(path) => settings::ensure_file(&path)
+                .map_err(|e| e.to_string())
+                .and_then(|()| open::open(&path).map_err(|e| e.message().to_string())),
+            None => Err("APPDATA is not set".to_string()),
+        };
+        if let Err(error) = result {
+            self.problems = vec![format!("settings: cannot open the file: {error}")];
+        }
+        cx.notify();
+    }
+
+    fn shortcut_panel(&self, rows: &[keymap::ListRow], cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        v_flex()
+            .id("shortcut-list")
+            .absolute()
+            .size_full()
+            .occlude()
+            .overflow_y_scroll()
+            .p(tokens::SP_16)
+            .gap(tokens::SP_8)
+            .bg(theme.popover)
+            .child(
+                h_flex()
+                    .gap(tokens::SP_8)
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(tokens::TEXT_SUBTITLE)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Keyboard shortcuts"),
+                    )
+                    .child(
+                        Button::new("open-settings")
+                            .small()
+                            .label("Open settings file")
+                            .accessibility_label("Open settings file")
+                            .on_click(cx.listener(|this, _, _, cx| this.open_settings_file(cx))),
+                    )
+                    .child(
+                        Button::new("close-shortcuts")
+                            .ghost()
+                            .small()
+                            .icon(IconName::Close)
+                            .tooltip("Close (F1)")
+                            .accessibility_label("Close shortcut list")
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_shortcuts(cx))),
+                    ),
+            )
+            .children(rows.iter().map(|row| {
+                let keys = if row.keys.is_empty() {
+                    "none".to_string()
+                } else {
+                    row.keys
+                        .iter()
+                        .map(|(key, user)| {
+                            if *user {
+                                format!("{key} (yours)")
+                            } else {
+                                key.clone()
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
+                h_flex()
+                    .gap(tokens::SP_16)
+                    .child(
+                        div()
+                            .w(tokens::SIDEBAR_WIDTH)
+                            .child(row.name.replace('_', " ")),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_color(theme.muted_foreground)
+                            .child(keys),
+                    )
+            }))
     }
 
     fn dismiss_problems(&mut self, cx: &mut Context<Self>) {
@@ -310,7 +420,7 @@ impl Explorer {
                     .small()
                     .icon(IconName::Close)
                     .tooltip("Dismiss")
-                .accessibility_label("Dismiss problems")
+                    .accessibility_label("Dismiss problems")
                     .on_click(cx.listener(|this, _, _, cx| this.dismiss_problems(cx))),
             )
     }
@@ -392,6 +502,7 @@ impl Render for Explorer {
             .on_action(
                 cx.listener(|this, _: &OpenInNewTab, window, cx| this.open_in_new_tab(window, cx)),
             )
+            .on_action(cx.listener(|this, _: &ShowShortcuts, _, cx| this.toggle_shortcuts(cx)))
             .on_action(cx.listener(|this, _: &Refresh, window, cx| {
                 this.active_tab()
                     .update(cx, |tab, cx| tab.refresh(window, cx));
@@ -424,10 +535,14 @@ impl Render for Explorer {
                         .when(!self.problems.is_empty(), |d| d.child(self.problem_bar(cx)))
                         .child(
                             div()
+                                .relative()
                                 .flex_1()
                                 .min_h_0()
                                 .w_full()
-                                .child(self.active_tab().clone()),
+                                .child(self.active_tab().clone())
+                                .when_some(self.shortcuts.as_deref(), |d, rows| {
+                                    d.child(self.shortcut_panel(rows, cx))
+                                }),
                         ),
                 ),
             )
@@ -594,5 +709,24 @@ mod tests {
         cx.update(|window, cx| window.press("ctrl-enter", cx));
         cx.run_until_parked();
         assert_eq!(count(cx), 2);
+    }
+
+    #[gpui_kit::test]
+    fn f1_list_shows_commands_with_the_users_keys_marked(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::init);
+        let (explorer, cx) = cx.add_window_view(Explorer::new);
+        cx.run_until_parked();
+        assert!(explorer.read_with(cx, |e, _| e.shortcut_rows().is_none()));
+        explorer.update(cx, |e, _| {
+            e.show_shortcuts(&[("ctrl-d".to_string(), Some("delete".to_string()))])
+        });
+        cx.run_until_parked();
+        let rows = explorer.read_with(cx, |e, _| e.shortcut_rows().unwrap().to_vec());
+        let delete = rows.iter().find(|r| r.name == "delete").unwrap();
+        assert!(delete.keys.contains(&("Ctrl+D".to_string(), true)));
+        assert!(delete.keys.contains(&("Delete".to_string(), false)));
+        assert!(rows.iter().any(|r| r.name == "toggle_in_mode"));
+        explorer.update(cx, |e, cx| e.toggle_shortcuts(cx));
+        assert!(explorer.read_with(cx, |e, _| e.shortcut_rows().is_none()));
     }
 }
