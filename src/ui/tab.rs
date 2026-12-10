@@ -2,6 +2,7 @@ use crate::model::history::History;
 use crate::model::entry::Entry;
 use crate::model::listing::read_folder;
 use crate::model::names::{next_new_folder_name, validate};
+use crate::model::search::{Found, search};
 use crate::shell::clipboard::{self, Effect};
 use crate::shell::fileop::{self, Delete, Ui};
 use crate::shell::open;
@@ -19,6 +20,31 @@ use gpui_kit::component::{
 use gpui_kit::*;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::time::Duration;
+
+// The walk runs flat out on a background thread; the UI takes what it has found this often,
+// in chunks, so a search that matches thousands of names cannot flood the table.
+const PULL_EVERY: Duration = Duration::from_millis(50);
+const PULL_AT_MOST: usize = 500;
+
+/// One recursive search. Dropping it (new search, leaving the folder, closing the tab) cancels the walk.
+struct Search {
+    query: String,
+    cancel: Arc<AtomicBool>,
+    running: bool,
+    found: usize,
+    skipped: usize,
+    _pull: Task<()>,
+}
+
+impl Drop for Search {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+}
 
 /// How a finished folder read moves the history. Moves wait for the read to succeed.
 #[derive(Clone, Copy)]
@@ -39,6 +65,8 @@ enum Prompt {
 pub struct Tab {
     history: History,
     address: Entity<InputState>,
+    filter: Entity<InputState>,
+    search: Option<Search>,
     table: Entity<TableState<FolderRows>>,
     show_hidden: bool,
     error: Option<String>,
@@ -53,6 +81,7 @@ pub struct Tab {
     // Replacing the task drops the old one, so only the newest read can finish.
     load_task: Task<()>,
     _enter: Subscription,
+    _filter_events: Subscription,
     _row_events: Subscription,
     focus: FocusHandle,
 }
@@ -73,9 +102,23 @@ impl Tab {
                 tab.go_typed(window, cx);
             }
         });
+        let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter, Enter searches subfolders"));
+        let filter_events = cx.subscribe_in(&filter, window, |tab, filter, event: &InputEvent, window, cx| match event {
+            InputEvent::Change => {
+                let text = filter.read(cx).value();
+                tab.table.update(cx, |table, cx| {
+                    table.delegate_mut().set_filter(&text);
+                    table.refresh(cx);
+                });
+            }
+            InputEvent::PressEnter { .. } => tab.start_search(window, cx),
+            _ => {}
+        });
         let mut tab = Tab {
             history: History::new(start.clone()),
             address,
+            filter,
+            search: None,
             table,
             show_hidden: false,
             error: None,
@@ -87,6 +130,7 @@ impl Tab {
             undo_delete: Delete::RecycleBin,
             load_task: Task::ready(()),
             _enter: enter,
+            _filter_events: filter_events,
             _row_events: row_events,
             focus: cx.focus_handle(),
         };
@@ -279,9 +323,95 @@ impl Tab {
         self.focus.focus(window, cx);
     }
 
+    /// Escape: closes a question, else stops a running search, else leaves the search results.
     pub fn cancel_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_prompt(window, cx);
+        if self.prompt.is_none()
+            && let Some(search) = &self.search
+        {
+            if search.running {
+                search.cancel.store(true, Ordering::Relaxed);
+            } else {
+                self.end_search(cx);
+            }
+        } else {
+            self.close_prompt(window, cx);
+        }
         cx.notify();
+    }
+
+    pub fn start_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let query = self.filter.read(cx).value().trim().to_string();
+        if query.is_empty() {
+            return;
+        }
+        let root = self.history.current().to_path_buf();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = mpsc::channel();
+        let (flag, text) = (cancel.clone(), query.clone());
+        self.table.update(cx, |table, cx| {
+            table.delegate_mut().start_search();
+            table.refresh(cx);
+        });
+        let pull = cx.spawn_in(window, async move |this, cx| {
+            let walk = cx.background_spawn(async move { search(&root, &text, &flag, &tx) });
+            loop {
+                cx.background_executor().timer(PULL_EVERY).await;
+                let (mut hits, mut done) = (Vec::new(), None);
+                while hits.len() < PULL_AT_MOST {
+                    match rx.try_recv() {
+                        Ok(Found::Hit(entry)) => hits.push(entry),
+                        Ok(Found::Done { skipped }) => {
+                            done = Some(skipped);
+                            break;
+                        }
+                        Err(_) => break,
+                    }
+                }
+                let finished = done.is_some();
+                if this.update(cx, |tab, cx| tab.take_results(hits, done, cx)).is_err() || finished {
+                    break;
+                }
+            }
+            walk.await;
+        });
+        // Replacing the old search drops it, which cancels its walk.
+        self.search = Some(Search { query, cancel, running: true, found: 0, skipped: 0, _pull: pull });
+        cx.notify();
+    }
+
+    fn take_results(&mut self, hits: Vec<Entry>, done: Option<usize>, cx: &mut Context<Self>) {
+        let Some(search) = &mut self.search else { return };
+        search.found += hits.len();
+        if let Some(skipped) = done {
+            search.running = false;
+            search.skipped = skipped;
+        }
+        self.table.update(cx, |table, cx| {
+            table.delegate_mut().add_results(hits);
+            table.refresh(cx);
+        });
+        cx.notify();
+    }
+
+    fn end_search(&mut self, cx: &mut Context<Self>) {
+        self.search = None;
+        self.table.update(cx, |table, cx| {
+            table.delegate_mut().end_search();
+            table.refresh(cx);
+        });
+    }
+
+    fn search_summary(search: &Search) -> String {
+        let skipped = match search.skipped {
+            0 => String::new(),
+            1 => ", 1 folder could not be read".into(),
+            n => format!(", {n} folders could not be read"),
+        };
+        if search.running {
+            format!("Searching for \"{}\": {} found so far", search.query, search.found)
+        } else {
+            format!("{} for \"{}\"{skipped}", search.found, search.query)
+        }
     }
 
     pub fn delete_selected(&mut self, permanent: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -381,10 +511,19 @@ impl Tab {
                     Nav::Refresh => {}
                 }
                 self.error = None;
+                // Any finished read ends a search: its results belong to the folder it started in.
+                self.search = None;
+                if !matches!(nav, Nav::Refresh) {
+                    self.filter.update(cx, |input, cx| input.set_value("", window, cx));
+                }
                 let select = std::mem::take(&mut self.select_after_load);
                 self.table.update(cx, |table, cx| {
                     if !matches!(nav, Nav::Refresh) {
                         table.delegate_mut().clear_selection();
+                    }
+                    table.delegate_mut().end_search();
+                    if !matches!(nav, Nav::Refresh) {
+                        table.delegate_mut().set_filter("");
                     }
                     table.delegate_mut().set_entries(entries);
                     if !select.is_empty() {
@@ -449,6 +588,7 @@ impl Render for Tab {
                             .on_click(cx.listener(|tab, _, window, cx| tab.up(window, cx))),
                     )
                     .child(div().flex_1().child(Input::new(&self.address)))
+                    .child(div().w(px(260.)).child(Input::new(&self.filter)))
                     .child(
                         Button::new("hidden")
                             .ghost()
@@ -457,6 +597,19 @@ impl Render for Tab {
                             .on_click(cx.listener(|tab, _, _, cx| tab.toggle_hidden(cx))),
                     ),
             )
+            .children(self.search.as_ref().map(|search| {
+                h_flex()
+                    .gap_2()
+                    .px_2()
+                    .pb_1()
+                    .child(Self::search_summary(search))
+                    .child(
+                        Button::new("search-stop")
+                            .ghost()
+                            .label(if search.running { "Stop" } else { "Close results" })
+                            .on_click(cx.listener(|tab, _, window, cx| tab.cancel_prompt(window, cx))),
+                    )
+            }))
             .children(self.error.iter().chain(self.notice.iter()).map(|message| {
                 div().px_2().pb_1().text_color(cx.theme().danger).child(message.clone())
             }))
@@ -819,6 +972,123 @@ mod tests {
         cx.update(|window, cx| window.press("ctrl-z", cx));
         cx.run_until_parked();
         assert_eq!(fs::read_to_string(to.join("a.txt")).unwrap(), "old", "undo must not delete a file cairn did not create");
+    }
+
+    fn type_filter(tab: &gpui_kit::Entity<Tab>, text: &str, cx: &mut gpui_kit::VisualTestContext) {
+        let text = text.to_string();
+        cx.update(|window, cx| tab.update(cx, |t, cx| t.filter.update(cx, |i, cx| i.replace_all(text, window, cx))));
+        cx.run_until_parked();
+    }
+
+    // Lets the pull loop take what the walk found; each round is one 50 ms tick of the test clock.
+    fn pump_search(cx: &mut gpui_kit::VisualTestContext) {
+        for _ in 0..5 {
+            cx.executor().advance_clock(super::PULL_EVERY);
+            cx.run_until_parked();
+        }
+    }
+
+    fn start_search(tab: &gpui_kit::Entity<Tab>, text: &str, cx: &mut gpui_kit::VisualTestContext) {
+        type_filter(tab, text, cx);
+        cx.update(|window, cx| tab.update(cx, |t, cx| t.start_search(window, cx)));
+    }
+
+    fn summary(tab: &gpui_kit::Entity<Tab>, cx: &mut gpui_kit::VisualTestContext) -> Option<(bool, usize, usize)> {
+        tab.read_with(cx, |t, _| t.search.as_ref().map(|s| (s.running, s.found, s.skipped)))
+    }
+
+    #[gpui_kit::test]
+    fn filter_box_narrows_the_folder_as_you_type(cx: &mut TestAppContext) {
+        let a = TempDir::new("tab-filter");
+        fs::write(a.0.join("report.docx"), b"x").unwrap();
+        fs::write(a.0.join("photo.jpg"), b"x").unwrap();
+        let (tab, cx) = hidden_tab(cx, a.0.clone());
+        assert_eq!(sorted(tab.read_with(cx, |t, cx| t.shown_names(cx))), ["photo.jpg", "report.docx"]);
+        type_filter(&tab, "REP", cx);
+        assert_eq!(tab.read_with(cx, |t, cx| t.shown_names(cx)), ["report.docx"]);
+        type_filter(&tab, "", cx);
+        assert_eq!(sorted(tab.read_with(cx, |t, cx| t.shown_names(cx))), ["photo.jpg", "report.docx"]);
+    }
+
+    #[gpui_kit::test]
+    fn filter_clears_when_leaving_the_folder_but_survives_refresh(cx: &mut TestAppContext) {
+        let a = TempDir::new("tab-filter-leave");
+        fs::create_dir(a.0.join("sub")).unwrap();
+        fs::write(a.0.join("sub").join("x.txt"), b"x").unwrap();
+        fs::write(a.0.join("keep.txt"), b"x").unwrap();
+        let (tab, cx) = hidden_tab(cx, a.0.clone());
+        type_filter(&tab, "keep", cx);
+        cx.update(|window, cx| tab.update(cx, |t, cx| t.refresh(window, cx)));
+        cx.run_until_parked();
+        assert_eq!(tab.read_with(cx, |t, cx| t.shown_names(cx)), ["keep.txt"]);
+        cx.update(|window, cx| tab.update(cx, |t, cx| t.open(a.0.join("sub"), window, cx)));
+        cx.run_until_parked();
+        assert_eq!(tab.read_with(cx, |t, cx| t.shown_names(cx)), ["x.txt"]);
+        assert_eq!(tab.read_with(cx, |t, cx| t.filter.read(cx).value().to_string()), "");
+    }
+
+    #[gpui_kit::test]
+    fn search_streams_nested_results_and_opens_one(cx: &mut TestAppContext) {
+        let a = TempDir::new("tab-search");
+        fs::create_dir_all(a.0.join("one").join("two").join("three")).unwrap();
+        fs::write(a.0.join("one").join("two").join("three").join("notes.md"), b"x").unwrap();
+        fs::write(a.0.join("other.txt"), b"x").unwrap();
+        let (tab, cx) = hidden_tab(cx, a.0.clone());
+        start_search(&tab, "notes", cx);
+        assert_eq!(summary(&tab, cx), Some((true, 0, 0)));
+        pump_search(cx);
+        assert_eq!(summary(&tab, cx), Some((false, 1, 0)));
+        assert_eq!(tab.read_with(cx, |t, cx| t.shown_names(cx)), ["one\\two\\three\\notes.md"]);
+
+        // A folder result opens in this tab, like one from a listing.
+        start_search(&tab, "three", cx);
+        pump_search(cx);
+        cx.update(|window, cx| tab.update(cx, |t, cx| t.open_row(0, window, cx)));
+        cx.run_until_parked();
+        assert_eq!(tab.read_with(cx, |t, _| t.current().to_path_buf()), a.0.join("one").join("two").join("three"));
+        assert!(tab.read_with(cx, |t, _| t.search.is_none()), "leaving the folder ends the search");
+        assert_eq!(tab.read_with(cx, |t, cx| t.shown_names(cx)), ["notes.md"]);
+    }
+
+    #[gpui_kit::test]
+    fn a_new_search_replaces_the_old_one(cx: &mut TestAppContext) {
+        let a = TempDir::new("tab-search-new");
+        fs::write(a.0.join("apple.txt"), b"x").unwrap();
+        fs::write(a.0.join("berry.txt"), b"x").unwrap();
+        let (tab, cx) = hidden_tab(cx, a.0.clone());
+        start_search(&tab, "apple", cx);
+        start_search(&tab, "berry", cx);
+        pump_search(cx);
+        assert_eq!(tab.read_with(cx, |t, cx| t.shown_names(cx)), ["berry.txt"]);
+        assert_eq!(summary(&tab, cx), Some((false, 1, 0)));
+    }
+
+    #[gpui_kit::test]
+    fn escape_stops_a_search_then_closes_the_results(cx: &mut TestAppContext) {
+        let a = TempDir::new("tab-search-escape");
+        for n in 0..50 {
+            fs::write(a.0.join(format!("match{n}.txt")), b"x").unwrap();
+        }
+        fs::write(a.0.join("other.dat"), b"x").unwrap();
+        let (tab, cx) = hidden_tab(cx, a.0.clone());
+        cx.update(|window, cx| tab.update(cx, |t, cx| t.focus.focus(window, cx)));
+        start_search(&tab, "match", cx);
+        cx.update(|window, cx| window.press("escape", cx));
+        pump_search(cx);
+        let (running, found, _) = summary(&tab, cx).unwrap();
+        assert!(!running && found < 50, "stopped before the walk read anything");
+        cx.update(|window, cx| window.press("escape", cx));
+        assert!(summary(&tab, cx).is_none());
+        assert_eq!(tab.read_with(cx, |t, cx| t.shown_names(cx)).len(), 50, "the folder listing is back, still narrowed by the filter");
+    }
+
+    #[gpui_kit::test]
+    fn search_with_an_empty_box_does_nothing(cx: &mut TestAppContext) {
+        let a = TempDir::new("tab-search-empty");
+        fs::write(a.0.join("a.txt"), b"x").unwrap();
+        let (tab, cx) = hidden_tab(cx, a.0.clone());
+        start_search(&tab, "  ", cx);
+        assert!(summary(&tab, cx).is_none());
     }
 
     #[gpui_kit::test]

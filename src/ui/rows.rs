@@ -3,14 +3,17 @@ use crate::model::sort::{SortKey, sort_entries};
 use chrono::{DateTime, Local};
 use gpui_kit::component::{ActiveTheme as _, table::{Column, TableDelegate, TableEvent, TableState}};
 use std::collections::HashSet;
+use std::path::Path;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-const COLUMNS: [(SortKey, &str, f32); 4] = [
+const COLUMNS: [(SortKey, &str, f32); 5] = [
     (SortKey::Name, "Name", 320.),
     (SortKey::Type, "Type", 120.),
     (SortKey::Size, "Size", 100.),
     (SortKey::Modified, "Modified", 160.),
+    // Only shown for search results; the sort key is unused because this header does not sort.
+    (SortKey::Name, "Folder", 300.),
 ];
 
 /// The rows of one folder as the table shows them: hidden items filtered, then sorted.
@@ -20,6 +23,11 @@ pub struct FolderRows {
     key: SortKey,
     ascending: bool,
     show_hidden: bool,
+    // Lower-case text a name must contain; it narrows the folder, not search results.
+    filter: String,
+    // While true the table shows `results`, whose names are paths below the folder.
+    searching: bool,
+    results: Vec<Entry>,
     // Names are unique in a folder, so selection survives sorting and refresh.
     selected: HashSet<String>,
     anchor: Option<String>,
@@ -27,7 +35,7 @@ pub struct FolderRows {
 
 impl FolderRows {
     pub fn new() -> FolderRows {
-        FolderRows { all: Vec::new(), shown: Vec::new(), key: SortKey::Name, ascending: true, show_hidden: false, selected: HashSet::new(), anchor: None }
+        FolderRows { all: Vec::new(), shown: Vec::new(), key: SortKey::Name, ascending: true, show_hidden: false, filter: String::new(), searching: false, results: Vec::new(), selected: HashSet::new(), anchor: None }
     }
 
     pub fn set_entries(&mut self, entries: Vec<Entry>) {
@@ -37,6 +45,30 @@ impl FolderRows {
 
     pub fn set_show_hidden(&mut self, show: bool) {
         self.show_hidden = show;
+        self.rebuild();
+    }
+
+    pub fn set_filter(&mut self, text: &str) {
+        self.filter = text.to_lowercase();
+        self.rebuild();
+    }
+
+    pub fn start_search(&mut self) {
+        self.searching = true;
+        self.results.clear();
+        self.clear_selection();
+        self.rebuild();
+    }
+
+    pub fn add_results(&mut self, found: Vec<Entry>) {
+        self.results.extend(found);
+        self.rebuild();
+    }
+
+    pub fn end_search(&mut self) {
+        self.searching = false;
+        self.results.clear();
+        self.clear_selection();
         self.rebuild();
     }
 
@@ -104,7 +136,13 @@ impl FolderRows {
     }
 
     fn rebuild(&mut self) {
-        self.shown = self.all.iter().filter(|e| self.show_hidden || !e.hidden).cloned().collect();
+        let source = if self.searching { &self.results } else { &self.all };
+        self.shown = source
+            .iter()
+            .filter(|e| self.show_hidden || !e.hidden)
+            .filter(|e| self.searching || e.name.to_lowercase().contains(&self.filter))
+            .cloned()
+            .collect();
         sort_entries(&mut self.shown, self.key, self.ascending);
         // Rows that are hidden or gone from the folder cannot stay selected.
         let present: HashSet<&str> = self.shown.iter().map(|e| e.name.as_str()).collect();
@@ -141,8 +179,12 @@ fn modified_text(e: &Entry) -> String {
     }
 }
 
-fn cell_text(e: &Entry, col: usize) -> String {
+/// In search results the name is a path: the Name column shows its last part, Folder the rest.
+fn cell_text(e: &Entry, col: usize, searching: bool) -> String {
+    let path = Path::new(&e.name);
     match col {
+        0 if searching => path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+        4 => path.parent().map_or_else(String::new, |p| p.display().to_string()),
         0 => e.name.clone(),
         1 => type_text(e),
         2 => size_text(e),
@@ -152,7 +194,7 @@ fn cell_text(e: &Entry, col: usize) -> String {
 
 impl TableDelegate for FolderRows {
     fn columns_count(&self, _: &App) -> usize {
-        COLUMNS.len()
+        if self.searching { COLUMNS.len() } else { COLUMNS.len() - 1 }
     }
 
     fn rows_count(&self, _: &App) -> usize {
@@ -168,7 +210,7 @@ impl TableDelegate for FolderRows {
     // The table's own sort icon cycles through an unsorted state, so cairn draws its own arrow.
     fn render_th(&mut self, col: usize, _: &mut Window, cx: &mut Context<TableState<Self>>) -> impl IntoElement {
         let (key, name, _) = COLUMNS[col];
-        let arrow = match (key == self.key, self.ascending) {
+        let arrow = match (col < 4 && key == self.key, self.ascending) {
             (false, _) => "",
             (true, true) => " ▲",
             (true, false) => " ▼",
@@ -177,10 +219,12 @@ impl TableDelegate for FolderRows {
             .id(("header", col))
             .w_full()
             .child(format!("{name}{arrow}"))
-            .on_click(cx.listener(move |table, _, _, cx| {
-                table.delegate_mut().click_header(key);
-                table.refresh(cx);
-            }))
+            .when(col < 4, |header| {
+                header.on_click(cx.listener(move |table, _, _, cx| {
+                    table.delegate_mut().click_header(key);
+                    table.refresh(cx);
+                }))
+            })
     }
 
     fn render_tr(&mut self, row: usize, _: &mut Window, cx: &mut Context<TableState<Self>>) -> Stateful<Div> {
@@ -200,17 +244,17 @@ impl TableDelegate for FolderRows {
     }
 
     fn render_td(&mut self, row: usize, col: usize, _: &mut Window, _: &mut Context<TableState<Self>>) -> impl IntoElement {
-        div().child(cell_text(&self.shown[row], col))
+        div().child(cell_text(&self.shown[row], col, self.searching))
     }
 
     fn cell_label(&self, row: usize, col: usize, _: &App) -> Option<SharedString> {
-        Some(cell_text(self.shown.get(row)?, col).into())
+        Some(cell_text(self.shown.get(row)?, col, self.searching).into())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{FolderRows, size_text, type_text};
+    use super::{FolderRows, cell_text, size_text, type_text};
     use crate::model::entry::{Entry, Kind};
     use crate::model::sort::SortKey;
 
@@ -279,6 +323,35 @@ mod tests {
         assert_eq!(r.selected_entries()[0].name, "secret");
         r.set_show_hidden(false);
         assert!(r.selected_entries().is_empty());
+    }
+
+    #[test]
+    fn filter_narrows_the_folder_ignoring_case_and_clears() {
+        let mut r = rows();
+        r.set_filter("FILE");
+        assert_eq!(r.names(), ["file2", "file10"]);
+        r.set_filter("2");
+        assert_eq!(r.names(), ["file2"]);
+        r.set_filter("");
+        assert_eq!(r.names(), ["dir", "file2", "file10"]);
+    }
+
+    #[test]
+    fn search_results_replace_the_folder_and_ending_restores_it() {
+        let mut r = rows();
+        r.set_filter("zzz");
+        r.start_search();
+        assert!(r.names().is_empty());
+        r.add_results(vec![entry("a\\b\\notes.md", Kind::File, 1, false)]);
+        r.add_results(vec![entry("c.txt", Kind::File, 1, false)]);
+        assert_eq!(r.names(), ["a\\b\\notes.md", "c.txt"], "the folder filter does not apply to results");
+        assert_eq!(cell_text(&r.shown[0], 0, true), "notes.md");
+        assert_eq!(cell_text(&r.shown[0], 4, true), "a\\b");
+        assert_eq!(cell_text(&r.shown[1], 4, true), "");
+        r.end_search();
+        assert!(r.names().is_empty(), "the filter applies to the folder again");
+        r.set_filter("");
+        assert_eq!(r.names(), ["dir", "file2", "file10"]);
     }
 
     #[test]

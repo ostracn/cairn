@@ -20,16 +20,20 @@ pub fn read_folder(path: &Path) -> io::Result<Vec<Entry>> {
                 meta = target;
             }
         }
-        let kind = if meta.is_dir() { Kind::Folder } else { Kind::File };
-        entries.push(Entry {
-            name: item.file_name().to_string_lossy().into_owned(),
-            kind,
-            size: if kind == Kind::File { meta.len() } else { 0 },
-            modified: meta.modified().ok(),
-            hidden: meta.file_attributes() & (ATTR_HIDDEN | ATTR_SYSTEM) != 0,
-        });
+        entries.push(entry_from(item.file_name().to_string_lossy().into_owned(), &meta));
     }
     Ok(entries)
+}
+
+pub fn entry_from(name: String, meta: &fs::Metadata) -> Entry {
+    let kind = if meta.is_dir() { Kind::Folder } else { Kind::File };
+    Entry {
+        name,
+        kind,
+        size: if kind == Kind::File { meta.len() } else { 0 },
+        modified: meta.modified().ok(),
+        hidden: meta.file_attributes() & (ATTR_HIDDEN | ATTR_SYSTEM) != 0,
+    }
 }
 
 #[cfg(test)]

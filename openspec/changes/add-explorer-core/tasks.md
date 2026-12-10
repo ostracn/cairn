@@ -44,10 +44,10 @@
 
 ## 6. Search
 
-- [ ] 6.1 Implement the current-folder filter box (case-insensitive contains); verify with a headless UI test
-- [ ] 6.2 Implement `model/search.rs` (recursive, case-insensitive contains, skips reparse points, counts unreadable folders, stops on an `AtomicBool`, streams results through a channel); verify tests for nested match, junction loop, unreadable folder and cancel
+- [x] 6.1 Implement the current-folder filter box (case-insensitive contains); verify with a headless UI test
+- [x] 6.2 Implement `model/search.rs` (recursive, case-insensitive contains, skips reparse points, counts unreadable folders, stops on an `AtomicBool`, streams results through a channel); verify tests for nested match, junction loop, unreadable folder and cancel
 - [ ] 6.3 Wire search results view (path column, open on double-click, Escape cancels, new search or leaving the folder cancels the old one); verify by searching under C:\ and cancelling
-- [ ] 6.4 Write `docs/learn/06-threads-channels-and-atomics.md` (threads, `Arc`, `AtomicBool`, channels, `Send`) pointing at `search.rs`, and verify the pointers exist
+- [x] 6.4 Write `docs/learn/06-threads-channels-and-atomics.md` (threads, `Arc`, `AtomicBool`, channels, `Send`) pointing at `search.rs`, and verify the pointers exist
 
 ## 7. Shell integration
 
