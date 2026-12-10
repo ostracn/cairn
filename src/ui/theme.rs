@@ -24,6 +24,8 @@ pub fn apply(cx: &mut App) {
         theme.title_bar = clear;
         theme.title_bar_border = clear;
         theme.sidebar = clear;
+        theme.sidebar_border = clear;
+        theme.window_border = clear;
         theme.tab_bar = clear;
         theme.tab = clear;
         theme.tab_active = layer;

@@ -12,25 +12,25 @@ The decisions are not unsafe. `is_dark` (`src/shell/appearance.rs:21`) turns a n
 
 `src/ui/theme.rs:15` (`apply`) runs once at start. It picks light or dark, then changes a few theme colours inside one closure. The closure gets `&mut Theme` and edits fields. gpui-kit then redraws everything.
 
-Look at `src/ui/theme.rs:30`: the file list gets a half-see-through layer. The window, title bar, sidebar and tab strip are set fully clear. That is how the Mica backdrop shows through.
+Look at `src/ui/theme.rs:32`: the file list gets a half-see-through layer. The window, title bar, sidebar and tab strip are set fully clear. That is how the Mica backdrop shows through.
 
-## Mica
+## Acrylic
 
-`src/main.rs:15` asks for `MicaBackdrop` when the window opens. Windows draws the blurred wallpaper tint behind the window. The clear theme colours let you see it.
+`src/main.rs:15` asks for `Blurred` when the window opens, which gpui-pre turns into Windows acrylic: the desktop behind the window shows through, blurred. The clear theme colours let you see it.
 
 ## Layout is a tree of builders
 
 A GPUI view is a tree you build with method calls: `v_flex().child(...).child(...)`. Each method takes `self` and returns it, so calls chain.
 
-- `src/ui/app.rs:155` (`render`) builds the window: a `TitleBar` holding the tabs (`src/ui/app.rs:203`), then the sidebar next to the active tab.
-- `src/ui/app.rs:126` (`place_group`) turns a list of `Place` into sidebar items. The item for the folder you are in is marked `active`.
+- `src/ui/app.rs:161` (`render`) builds the window: a `TitleBar` holding the tabs (`src/ui/app.rs:221`), then the sidebar next to the active tab.
+- `src/ui/app.rs:127` (`place_group`) turns a list of `Place` into sidebar items. The item for the folder you are in is marked `active`.
 - `src/ui/tab.rs:701` is the "Show hidden items" switch. Its closure runs when you flip it.
 
 ## Keyboard
 
 `src/ui/app.rs` binds keys to actions. `src/ui/tab.rs:624` (`mover`) is a generic function: one body serves all twelve arrow, Home, End and Page actions. `src/ui/rows.rs:154` (`move_cursor`) does the real work on plain data, so tests need no window.
 
-`src/ui/app.rs:102` (`show`) gives the file list the keyboard whenever a tab is shown.
+`src/ui/app.rs:103` (`show`) gives the file list the keyboard whenever a tab is shown.
 
 ## Cut and paste
 
@@ -39,3 +39,7 @@ A GPUI view is a tree you build with method calls: `v_flex().child(...).child(..
 ## Try it
 
 Change the `0.65` in `src/ui/theme.rs` and run `cargo run`. You will see the file list get more or less see-through.
+
+## Icons
+
+The kit only bundles a small icon set. `src/ui/assets.rs:6` adds the six place icons. A missing icon draws nothing, so a test loads every icon cairn uses.

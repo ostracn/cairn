@@ -2,11 +2,12 @@ use crate::shell::places::{self, Place};
 use crate::ui::tab::Tab;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme as _, Sizable as _, TitleBar, button::{Button, ButtonVariants as _}, h_flex,
+    ActiveTheme as _, Icon, Sizable as _, TitleBar, button::{Button, ButtonVariants as _}, h_flex,
     sidebar::{Sidebar, SidebarGroup, SidebarMenu, SidebarMenuItem},
     tab::{Tab as TabItem, TabBar},
     v_flex,
 };
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::path::{Path, PathBuf};
 
@@ -139,6 +140,11 @@ impl Explorer {
     }
 }
 
+#[cfg(test)]
+pub fn place_icon_names() -> Vec<IconName> {
+    ["Home", "Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos", "C:\\"].into_iter().map(place_icon).collect()
+}
+
 fn place_icon(name: &str) -> IconName {
     match name {
         "Home" => IconName::House,
@@ -156,17 +162,29 @@ impl Render for Explorer {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let current = self.active_tab().read(cx).current().to_path_buf();
         let tab_items = self.tabs.iter().enumerate().map(|(ix, tab)| {
-            TabItem::new().icon(IconName::Folder).label(tab.read(cx).title()).suffix(
-                Button::new(("close", ix)).ghost().xsmall().icon(IconName::X).tooltip("Close tab (Ctrl+W)").on_click(cx.listener(
-                    move |this, _, window, cx| {
-                        // The click must not also reach the tab underneath and select it.
-                        cx.stop_propagation();
-                        this.close_tab(ix, window, cx);
-                    },
-                )),
-            )
+            let group = SharedString::from(format!("tab-{ix}"));
+            let hover_group = group.clone();
+            // A tab given an icon() drops its label, so the icon goes in as a prefix.
+            TabItem::new()
+                .group(group)
+                .prefix(Icon::new(IconName::Folder).small())
+                .label(tab.read(cx).title())
+                .suffix(
+                    div()
+                        .when(ix != self.active, |d| d.invisible().group_hover(hover_group, |style| style.visible()))
+                        .child(
+                            Button::new(("close", ix)).ghost().xsmall().icon(IconName::Close).tooltip("Close tab (Ctrl+W)").on_click(
+                                cx.listener(move |this, _, window, cx| {
+                                    // The click must not also reach the tab underneath and select it.
+                                    cx.stop_propagation();
+                                    this.close_tab(ix, window, cx);
+                                }),
+                            ),
+                        ),
+                )
         });
         let tab_bar = TabBar::new("tabs")
+            .max_width(px(200.))
             .selected_index(self.active)
             .on_click(cx.listener(|this, ix: &usize, window, cx| {
                 if *ix < this.tabs.len() {
