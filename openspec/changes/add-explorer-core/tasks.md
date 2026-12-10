@@ -59,7 +59,7 @@
 
 - [ ] 8.1 Theme: follow Windows light/dark mode and accent colour, Segoe UI Variable font, Mica background if gpui-pre supports it on Windows; verify with a unit test for reading the mode and accent, and by a screenshot taken by the lead
 - [x] 8.2 Icons: gpui-kit icons for back, forward, up, refresh, new tab, close tab, sidebar places, drives, folders and files in the Name column; verify build and headless tests still pass
-- [ ] 8.3 Layout: gpui-kit TitleBar, top-aligned sidebar with "Quick access" and "This PC" sections and a highlight on the current place, a real tab strip, an icon toolbar with tooltips, "Show hidden items" as a toggle, row hover and selection colours from the theme, consistent spacing; verify by a screenshot taken by the lead
+- [x] 8.3 Layout: gpui-kit TitleBar, top-aligned sidebar with "Quick access" and "This PC" sections and a highlight on the current place, a real tab strip, an icon toolbar with tooltips, "Show hidden items" as a toggle, row hover and selection colours from the theme, consistent spacing; verify by a screenshot taken by the lead
 - [x] 8.4 Keyboard: the file list has focus at start and after navigation; Up/Down/Home/End/PageUp/PageDown move the selection, Shift extends it, Backspace goes up; verify with headless tests
 - [x] 8.5 After a cut and paste, clear the clipboard as Explorer does, so a second paste does nothing; verify with a unit test
 - [x] 8.6 Write `docs/learn/08-themes-and-layout.md` (how GPUI styling and the theme work in cairn) and verify the pointers exist
