@@ -3,6 +3,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use windows::Win32::Foundation::{E_FAIL, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::Com::CoTaskMemFree;
+use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
     CMF_NORMAL, CMINVOKECOMMANDINFO, DefSubclassProc, IContextMenu, IContextMenu2, IShellFolder,
@@ -143,11 +144,19 @@ unsafe extern "system" fn forward(
 const HOOK_ID: usize = 1;
 
 /// Show the menu at the mouse and run the command the user picks. Returns true when a command ran.
-pub fn show(hwnd: HWND, target: &Target) -> Result<bool> {
+/// `client` is a position in the window's pixels; None puts the menu at the mouse pointer.
+pub fn show(hwnd: HWND, target: &Target, client: Option<(i32, i32)>) -> Result<bool> {
     let built = build(hwnd, target)?;
     let mut at = POINT::default();
-    // SAFETY: `at` is a valid place for the answer.
-    unsafe { GetCursorPos(&mut at)? };
+    match client {
+        Some((x, y)) => {
+            at = POINT { x, y };
+            // SAFETY: `at` is a valid place for the answer and `hwnd` is our window.
+            unsafe { ClientToScreen(hwnd, &mut at).ok()? };
+        }
+        // SAFETY: `at` is a valid place for the answer.
+        None => unsafe { GetCursorPos(&mut at)? },
+    }
     // SAFETY: the hook is removed below, before `built` (which its data points into) can drop.
     let hooked = unsafe {
         SetWindowSubclass(

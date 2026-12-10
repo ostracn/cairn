@@ -129,25 +129,8 @@ mod tests {
             .len()
     }
 
-    // Commands whose action group 5 adds; each one turns on there and leaves this list.
-    const PENDING: [&str; 16] = [
-        "open_in_new_tab",
-        "select_one",
-        "toggle_selection",
-        "add_to_selection_mode",
-        "extend_mode",
-        "move_first",
-        "move_last",
-        "extend_first",
-        "extend_last",
-        "previous_tab",
-        "go_to",
-        "find",
-        "context_menu",
-        "back",
-        "forward",
-        "show_shortcuts",
-    ];
+    // Commands whose action does not exist yet; each one turns on when its action is added.
+    const PENDING: [&str; 1] = ["show_shortcuts"];
 
     fn check_defaults(cx: &mut App) {
         gpui_kit::init(cx);

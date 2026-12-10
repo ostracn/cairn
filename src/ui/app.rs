@@ -45,7 +45,23 @@ actions!(
         ExtendHome,
         ExtendEnd,
         ExtendPageUp,
-        ExtendPageDown
+        ExtendPageDown,
+        OpenInNewTab,
+        SelectOne,
+        ToggleSelection,
+        AddMode,
+        ExtendMode,
+        ToggleInMode,
+        MoveFirst,
+        MoveLast,
+        ExtendFirst,
+        ExtendLast,
+        PreviousTab,
+        GoTo,
+        Find,
+        ContextMenu,
+        GoBack,
+        GoForward
     ]
 );
 
@@ -111,6 +127,17 @@ impl Explorer {
             Some(tab) => tab.read(cx).current().to_path_buf(),
             None => self.start_folder(),
         };
+        self.new_tab_at(start, window, cx);
+    }
+
+    /// Ctrl+Enter: the selected folder opens in a new tab; anything else does nothing.
+    pub fn open_in_new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(path) = self.active_tab().read(cx).selected_folder(cx) {
+            self.new_tab_at(path, window, cx);
+        }
+    }
+
+    fn new_tab_at(&mut self, start: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let tab = cx.new(|cx| Tab::new(start, window, cx));
         self.watchers.push(cx.observe(&tab, |_, _, cx| cx.notify()));
         self.tabs.push(tab);
@@ -141,6 +168,14 @@ impl Explorer {
 
     pub fn next_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.show((self.active + 1) % self.tabs.len(), window, cx);
+    }
+
+    pub fn previous_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show(
+            (self.active + self.tabs.len() - 1) % self.tabs.len(),
+            window,
+            cx,
+        );
     }
 
     pub fn active_tab(&self) -> &Entity<Tab> {
@@ -351,6 +386,12 @@ impl Render for Explorer {
                 }),
             )
             .on_action(cx.listener(|this, _: &NextTab, window, cx| this.next_tab(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &PreviousTab, window, cx| this.previous_tab(window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &OpenInNewTab, window, cx| this.open_in_new_tab(window, cx)),
+            )
             .on_action(cx.listener(|this, _: &Refresh, window, cx| {
                 this.active_tab()
                     .update(cx, |tab, cx| tab.refresh(window, cx));
@@ -512,5 +553,46 @@ mod tests {
             })
         });
         assert_eq!(explorer.read_with(cx, |e, _| e.tabs.len()), 1);
+    }
+
+    #[gpui_kit::test]
+    fn ctrl_enter_opens_the_folder_in_a_new_tab_and_ctrl_pageup_goes_back(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            super::bind_keys(cx);
+        });
+        let parent = TempDir::new("tabs-newtab");
+        std::fs::create_dir(parent.0.join("child")).unwrap();
+        std::fs::write(parent.0.join("zfile.txt"), b"x").unwrap();
+        let (explorer, cx) = cx.add_window_view(Explorer::new);
+        cx.run_until_parked();
+        let first = explorer.read_with(cx, |e, _| e.active_tab().clone());
+        cx.update(|window, cx| first.update(cx, |t, cx| t.open(parent.0.clone(), window, cx)));
+        cx.run_until_parked();
+        let count =
+            |cx: &mut gpui_kit::VisualTestContext| explorer.read_with(cx, |e, _| e.tabs.len());
+        cx.update(|window, cx| window.press("down", cx));
+        cx.update(|window, cx| window.press("ctrl-enter", cx));
+        cx.run_until_parked();
+        assert_eq!(count(cx), 2);
+        let shown = explorer.read_with(cx, |e, _| e.active_tab().clone());
+        assert_eq!(
+            shown.read_with(cx, |t, _| t.current().to_path_buf()),
+            parent.0.join("child")
+        );
+        cx.update(|window, cx| window.press("ctrl-pageup", cx));
+        assert_eq!(explorer.read_with(cx, |e, _| e.active), 0);
+        cx.update(|window, cx| window.press("ctrl-pageup", cx));
+        assert_eq!(
+            explorer.read_with(cx, |e, _| e.active),
+            1,
+            "wraps to the last tab"
+        );
+        // A file is not a folder: nothing opens.
+        cx.update(|window, cx| window.press("ctrl-pageup", cx));
+        cx.update(|window, cx| window.press("down", cx));
+        cx.update(|window, cx| window.press("ctrl-enter", cx));
+        cx.run_until_parked();
+        assert_eq!(count(cx), 2);
     }
 }

@@ -50,6 +50,15 @@ pub struct FolderRows {
     unreadable: Option<String>,
     // Name stretches to fill the list; the other columns keep their width.
     name_width: Pixels,
+    mode: Mode,
+}
+
+/// What the arrow keys do to the selection: nothing special, move without selecting, or extend.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    Normal,
+    Add,
+    Extend,
 }
 
 /// How an arrow, Home, End or Page key moves the cursor row.
@@ -79,6 +88,57 @@ impl FolderRows {
             cursor: None,
             unreadable: None,
             name_width: tokens::COL_NAME_MIN,
+            mode: Mode::Normal,
+        }
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    /// The status bar's words for a keyboard selection mode; None in the normal mode.
+    pub fn mode_label(&self) -> Option<&'static str> {
+        match self.mode {
+            Mode::Normal => None,
+            Mode::Add => Some("Add to selection"),
+            Mode::Extend => Some("Extend selection"),
+        }
+    }
+
+    /// The same key again ends the mode. Extend mode anchors at the cursor, as Excel does.
+    pub fn toggle_mode(&mut self, mode: Mode) {
+        self.mode = if self.mode == mode {
+            Mode::Normal
+        } else {
+            mode
+        };
+        if self.mode == Mode::Extend && self.cursor.is_some() {
+            self.anchor = self.cursor.clone();
+        }
+    }
+
+    pub fn end_mode(&mut self) -> bool {
+        std::mem::replace(&mut self.mode, Mode::Normal) != Mode::Normal
+    }
+
+    pub fn cursor_row(&self) -> Option<usize> {
+        [&self.cursor, &self.anchor]
+            .into_iter()
+            .flatten()
+            .find_map(|n| self.shown.iter().position(|e| &e.name == n))
+    }
+
+    /// Shift+Space: only the cursor row stays selected.
+    pub fn select_one(&mut self) {
+        if let Some(row) = self.cursor_row() {
+            self.click_row(row, false, false);
+        }
+    }
+
+    /// Ctrl+Space, or Space in add mode: adds or removes the cursor row, keeping the rest.
+    pub fn toggle_selection(&mut self) {
+        if let Some(row) = self.cursor_row() {
+            self.click_row(row, true, false);
         }
     }
 
@@ -186,6 +246,7 @@ impl FolderRows {
     }
 
     pub fn clear_selection(&mut self) {
+        self.mode = Mode::Normal;
         self.selected.clear();
         self.anchor = None;
         self.cursor = None;
@@ -253,10 +314,7 @@ impl FolderRows {
     /// Moves the cursor row and selects it (Shift: extends the selection). Returns the row to scroll to.
     pub fn move_cursor(&mut self, step: Step, extend: bool) -> Option<usize> {
         let last = self.shown.len().checked_sub(1)?;
-        let current = [&self.cursor, &self.anchor]
-            .into_iter()
-            .flatten()
-            .find_map(|n| self.shown.iter().position(|e| &e.name == n));
+        let current = self.cursor_row();
         let row = match (step, current) {
             (Step::First, _) => 0,
             (Step::Last, _) => last,
@@ -269,7 +327,11 @@ impl FolderRows {
             }
             (Step::By(d), Some(at)) => at.saturating_add_signed(d).min(last),
         };
-        self.click_row(row, false, extend);
+        match self.mode {
+            Mode::Add => self.cursor = Some(self.shown[row].name.clone()),
+            Mode::Extend => self.click_row(row, false, true),
+            Mode::Normal => self.click_row(row, false, extend),
+        }
         Some(row)
     }
 
@@ -670,6 +732,119 @@ mod tests {
         );
         let mut empty = FolderRows::new();
         assert_eq!(empty.move_cursor(Step::First, false), None);
+    }
+
+    fn many(n: usize) -> FolderRows {
+        let mut r = FolderRows::new();
+        r.set_entries(
+            (0..n)
+                .map(|i| entry(&format!("f{i:03}"), Kind::File, 1, false))
+                .collect(),
+        );
+        r
+    }
+
+    fn picked(r: &FolderRows) -> Vec<String> {
+        r.selected_entries().into_iter().map(|e| e.name).collect()
+    }
+
+    #[test]
+    fn jumps_and_extends_reach_the_ends_of_a_long_folder() {
+        use super::Step;
+        let mut r = many(500);
+        assert_eq!(r.move_cursor(Step::First, false), Some(0));
+        assert_eq!(r.move_cursor(Step::Last, false), Some(499));
+        assert_eq!(picked(&r), ["f499"]);
+        r.move_cursor(Step::First, false);
+        for _ in 0..39 {
+            r.move_cursor(Step::By(1), false);
+        }
+        r.move_cursor(Step::First, true);
+        let got = picked(&r);
+        assert_eq!(
+            (got.len(), got[0].as_str(), got[39].as_str()),
+            (40, "f000", "f039")
+        );
+        r.move_cursor(Step::Last, true);
+        assert_eq!(picked(&r).len(), 461, "the anchor stays on item 40");
+    }
+
+    #[test]
+    fn select_one_and_toggle_follow_the_cursor() {
+        use super::Step;
+        let mut r = many(6);
+        r.select_one();
+        assert!(picked(&r).is_empty(), "no cursor yet");
+        r.click_row(0, false, false);
+        r.click_row(1, true, false);
+        r.click_row(2, true, false);
+        r.move_cursor(Step::By(1), false);
+        r.click_row(0, false, false);
+        r.click_row(1, true, false);
+        r.click_row(2, true, false);
+        r.click_row(3, true, false);
+        r.select_one();
+        assert_eq!(picked(&r), ["f003"]);
+        r.toggle_selection();
+        assert!(picked(&r).is_empty());
+        r.toggle_selection();
+        assert_eq!(picked(&r), ["f003"]);
+        r.click_row(4, true, false);
+        r.click_row(0, true, false);
+        r.click_row(5, true, false);
+        r.toggle_selection();
+        assert_eq!(picked(&r), ["f000", "f003", "f004"], "others stay selected");
+    }
+
+    #[test]
+    fn add_mode_moves_without_selecting_and_space_toggles() {
+        use super::{Mode, Step};
+        let mut r = many(6);
+        assert_eq!(r.mode_label(), None);
+        r.click_row(0, false, false);
+        r.toggle_mode(Mode::Add);
+        assert_eq!(r.mode_label(), Some("Add to selection"));
+        r.move_cursor(Step::By(1), false);
+        r.move_cursor(Step::By(1), false);
+        assert_eq!(picked(&r), ["f000"], "moving leaves the selection alone");
+        r.toggle_selection();
+        assert_eq!(picked(&r), ["f000", "f002"]);
+        r.move_cursor(Step::Last, false);
+        r.toggle_selection();
+        r.move_cursor(Step::By(-1), false);
+        assert_eq!(picked(&r), ["f000", "f002", "f005"]);
+        r.toggle_mode(Mode::Add);
+        assert_eq!(r.mode_label(), None);
+        assert_eq!(picked(&r), ["f000", "f002", "f005"], "the selection stays");
+        r.toggle_mode(Mode::Add);
+        assert!(r.end_mode());
+        assert!(!r.end_mode());
+        assert_eq!(picked(&r).len(), 3);
+    }
+
+    #[test]
+    fn extend_mode_grows_from_the_anchor_until_it_ends() {
+        use super::{Mode, Step};
+        let mut r = many(8);
+        r.click_row(1, false, false);
+        r.toggle_mode(Mode::Extend);
+        assert_eq!(r.mode_label(), Some("Extend selection"));
+        for _ in 0..3 {
+            r.move_cursor(Step::By(1), false);
+        }
+        assert_eq!(picked(&r), ["f001", "f002", "f003", "f004"]);
+        r.toggle_mode(Mode::Extend);
+        r.move_cursor(Step::By(1), false);
+        assert_eq!(picked(&r), ["f005"], "after the mode a move selects one");
+        r.toggle_mode(Mode::Extend);
+        r.toggle_mode(Mode::Add);
+        assert_eq!(
+            r.mode_label(),
+            Some("Add to selection"),
+            "switching replaces the mode"
+        );
+        r.clear_selection();
+        assert_eq!(r.mode_label(), None);
     }
 
     #[test]
