@@ -531,4 +531,12 @@ mod tests {
         assert_eq!(display_key("pagedown"), "Pagedown");
         assert_eq!(display_key("ctrl-k ctrl-c"), "Ctrl+K Ctrl+C");
     }
+
+    #[test]
+    fn a_chord_that_starts_with_a_typing_key_keeps_out_of_text_boxes() {
+        for key in ["g g", "space d", "shift-a ctrl-c", "d f5", "- -"] {
+            assert_eq!(context("Tab", key), "Tab && !Input", "{key}");
+        }
+        assert_eq!(context("Tab", "ctrl-k d"), "Tab");
+    }
 }

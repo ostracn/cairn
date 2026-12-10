@@ -247,4 +247,28 @@ mod tests {
     fn the_table_reloads_after_the_file_changed(cx: &mut TestAppContext) {
         reload_scenario(cx);
     }
+
+    #[gpui_kit::test]
+    fn f1_rebuilds_the_key_table_so_the_list_matches_what_keys_do(cx: &mut TestAppContext) {
+        use gpui_kit::test::TestWindowExt as _;
+        let dir = TempDir::new("keys-f1-reload");
+        let file = dir.0.join("settings.json");
+        std::fs::write(&file, r#"{"shortcuts": {"ctrl-d": "delete"}}"#).unwrap();
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            let (settings, _) = settings::load_from(&file);
+            install(cx, &settings.shortcuts, Some(file.clone()));
+        });
+        let (_explorer, cx) = cx.add_window_view(Explorer::new);
+        cx.run_until_parked();
+        std::fs::write(&file, r#"{"shortcuts": {"ctrl-d": null, "ctrl-e": "rename"}}"#).unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        std::fs::File::options().write(true).open(&file).unwrap().set_modified(later).unwrap();
+        cx.update(|window, cx| window.press("f1", cx));
+        cx.run_until_parked();
+        cx.update(|_, cx| {
+            assert_eq!(bound(cx, "ctrl-e"), 1, "F1 lists keys the table does not hold");
+            assert_eq!(bound(cx, "ctrl-d"), 0);
+        });
+    }
 }
