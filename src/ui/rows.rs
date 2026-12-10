@@ -82,8 +82,14 @@ impl FolderRows {
         }
     }
 
-    /// Sets the Name column so the columns fill a window this wide; true when it changed.
+    /// Sets the Name column to fit the longest visible name, as Explorer does; true when it changed.
     pub fn fit(&mut self, window_width: Pixels) -> bool {
+        let longest = self
+            .shown
+            .iter()
+            .map(|e| cell_text(e, NAME, self.searching).chars().count())
+            .max()
+            .unwrap_or(0);
         let fixed = tokens::COL_MODIFIED
             + tokens::COL_TYPE
             + tokens::COL_SIZE
@@ -92,8 +98,10 @@ impl FolderRows {
             } else {
                 Pixels::ZERO
             };
-        let width = (window_width - tokens::SIDEBAR_WIDTH - tokens::LIST_GUTTER - fixed)
-            .max(tokens::COL_NAME_MIN);
+        let width = name_width(
+            longest,
+            window_width - tokens::SIDEBAR_WIDTH - tokens::LIST_GUTTER - fixed,
+        );
         let changed = (width - self.name_width).abs() >= tokens::STROKE;
         if changed {
             self.name_width = width;
@@ -282,6 +290,15 @@ impl FolderRows {
         let present: HashSet<&str> = self.shown.iter().map(|e| e.name.as_str()).collect();
         self.selected.retain(|name| present.contains(name.as_str()));
     }
+}
+
+/// Name column width for a longest name of `longest` characters: it fits that name, stays within
+/// 240-560px, and gives way to the window when the other columns need the room (never below 240).
+pub fn name_width(longest: usize, room: Pixels) -> Pixels {
+    let wanted = tokens::NAME_CHAR * longest as f32 + tokens::NAME_PAD;
+    wanted
+        .clamp(tokens::COL_NAME_MIN, tokens::COL_NAME_MAX)
+        .min(room.max(tokens::COL_NAME_MIN))
 }
 
 /// The broad kind of an item, from its extension; it picks the icon and its colour.
@@ -495,9 +512,13 @@ impl TableDelegate for FolderRows {
                 .gap(tokens::SP_8)
                 .items_center()
                 .child(
-                    Icon::new(role_icon(role))
-                        .small()
-                        .text_color(role.color(cx.theme().is_dark())),
+                    if role == IconRole::Folder {
+                        Icon::empty().path(crate::ui::assets::FOLDER_FILLED)
+                    } else {
+                        Icon::new(role_icon(role))
+                    }
+                    .small()
+                    .text_color(role.color(cx.theme().is_dark())),
                 )
                 .child(div().min_w_0().truncate().child(text)),
         )
@@ -772,25 +793,45 @@ mod tests {
     }
 
     #[test]
-    fn the_name_column_takes_the_width_the_others_leave() {
-        let mut r = FolderRows::new();
-        let fixed = tokens::COL_MODIFIED + tokens::COL_TYPE + tokens::COL_SIZE;
-        assert!(r.fit(px(1600.)));
+    fn name_width_follows_the_longest_name() {
+        let wide = px(2000.);
+        assert_eq!(name_width(0, wide), tokens::COL_NAME_MIN);
         assert_eq!(
-            r.name_width,
-            px(1600.) - tokens::SIDEBAR_WIDTH - tokens::LIST_GUTTER - fixed
-        );
-        assert!(!r.fit(px(1600.)), "same width changes nothing");
-        assert!(r.fit(px(300.)));
-        assert_eq!(
-            r.name_width,
+            name_width(5, wide),
             tokens::COL_NAME_MIN,
-            "never narrower than the minimum"
+            "short names: the minimum"
         );
+        let mid = name_width(40, wide);
+        assert!(mid > tokens::COL_NAME_MIN && mid < tokens::COL_NAME_MAX);
+        assert_eq!(
+            name_width(500, wide),
+            tokens::COL_NAME_MAX,
+            "very long names: the cap"
+        );
+        assert_eq!(
+            name_width(500, px(300.)),
+            px(300.),
+            "a narrow window squeezes it"
+        );
+        assert_eq!(
+            name_width(500, px(50.)),
+            tokens::COL_NAME_MIN,
+            "but never below the minimum"
+        );
+    }
+
+    #[test]
+    fn fit_uses_the_visible_names_and_the_search_columns() {
+        let mut r = FolderRows::new();
+        r.set_entries(vec![entry("a.txt", Kind::File, 1, false)]);
         r.fit(px(1600.));
-        let before = r.name_width;
-        r.start_search();
+        assert_eq!(r.name_width, tokens::COL_NAME_MIN);
+        let long = "x".repeat(60) + ".txt";
+        r.set_entries(vec![entry(&long, Kind::File, 1, false)]);
         assert!(r.fit(px(1600.)));
-        assert_eq!(r.name_width, before - tokens::COL_FOLDER);
+        assert_eq!(r.name_width, name_width(64, px(2000.)));
+        assert!(!r.fit(px(1600.)), "same input changes nothing");
+        r.fit(px(700.));
+        assert_eq!(r.name_width, tokens::COL_NAME_MIN);
     }
 }

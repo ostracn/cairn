@@ -181,6 +181,7 @@ impl Explorer {
             let active = place.path == current;
             let item = SidebarMenuItem::new(place.name.clone())
                 .id((label, i))
+                .label_style(StyleRefinement::default().text_size(tokens::TEXT_BODY))
                 .icon(place_icon(&place.name))
                 .active(active)
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -251,22 +252,25 @@ impl SidebarItem for PlaceItem {
         window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement {
-        let pill = cx.theme().primary;
-        div()
-            .relative()
-            .child(self.menu.render(id, window, cx))
-            .when(self.active, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top((tokens::NAV_ITEM_HEIGHT - tokens::PILL_HEIGHT) / 2.)
-                        .w(tokens::PILL_WIDTH)
-                        .h(tokens::PILL_HEIGHT)
-                        .rounded(tokens::PILL_WIDTH)
-                        .bg(pill),
-                )
-            })
+        let pill = cx.theme().ring;
+        // The pill is a flex sibling, not an overlay, so nothing can paint over it.
+        h_flex()
+            .h(tokens::NAV_ITEM_HEIGHT)
+            .items_center()
+            .child(
+                div()
+                    .w(tokens::PILL_WIDTH)
+                    .h(tokens::PILL_HEIGHT)
+                    .flex_shrink_0()
+                    .rounded(tokens::PILL_WIDTH)
+                    .when(self.active, |d| d.bg(pill)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(self.menu.render(id, window, cx)),
+            )
     }
 }
 

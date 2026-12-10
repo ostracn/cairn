@@ -18,11 +18,17 @@ icon_assets!(
     ]
 );
 
+/// A solid folder; the kit only has outline folders.
+pub const FOLDER_FILLED: &str = "icons/folder-filled.svg";
+
 /// The kit's default icons plus the place icons.
 pub struct AppAssets;
 
 impl AssetSource for AppAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if path == FOLDER_FILLED {
+            return Ok(Some(Cow::Borrowed(include_bytes!("folder-filled.svg"))));
+        }
         match PlaceIcons.load(path)? {
             Some(bytes) => Ok(Some(bytes)),
             None => Assets.load(path),
@@ -32,6 +38,9 @@ impl AssetSource for AppAssets {
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
         let mut paths = Assets.list(path)?;
         paths.extend(PlaceIcons.list(path)?);
+        if FOLDER_FILLED.starts_with(path) {
+            paths.push(FOLDER_FILLED.into());
+        }
         paths.sort();
         paths.dedup();
         Ok(paths)
@@ -62,6 +71,7 @@ mod tests {
             IconName::FileText,
         ];
         used.extend(crate::ui::rows::kind_icons());
+        assert!(AppAssets.load(super::FOLDER_FILLED).unwrap().is_some());
         used.extend(place_icon_names());
         for icon in used {
             let path = icon.path();

@@ -26,11 +26,15 @@ pub const STROKE: Pixels = px(1.);
 pub const PILL_WIDTH: Pixels = px(3.);
 pub const PILL_HEIGHT: Pixels = px(16.);
 /// The sidebar kit draws its items at this height.
-pub const NAV_ITEM_HEIGHT: Pixels = px(28.);
+pub const NAV_ITEM_HEIGHT: Pixels = px(32.);
 /// Selection and hover sit this far in from the list's edges.
 pub const SELECTION_INSET: Pixels = SP_4;
 
-pub const COL_NAME_MIN: Pixels = px(200.);
+pub const COL_NAME_MIN: Pixels = px(240.);
+pub const COL_NAME_MAX: Pixels = px(560.);
+/// About one 14px character, plus the icon, gap and cell padding.
+pub const NAME_CHAR: Pixels = px(7.5);
+pub const NAME_PAD: Pixels = px(56.);
 pub const COL_MODIFIED: Pixels = px(150.);
 pub const COL_TYPE: Pixels = px(130.);
 pub const COL_SIZE: Pixels = px(90.);
@@ -83,7 +87,7 @@ impl IconRole {
     /// Each colour keeps at least 3:1 against the list layer on both a light and a dark backdrop.
     pub fn color(self, dark: bool) -> Hsla {
         let (light, night) = match self {
-            IconRole::Folder => (0x8F5E00, 0xF2B83A),
+            IconRole::Folder => (0xE8A317, 0xFFC83D),
             IconRole::Image => (0x1F7A3A, 0x6FD98D),
             IconRole::Video => (0x7A3FB5, 0xC9A6F7),
             IconRole::Audio => (0xB02A6E, 0xF58CC0),
