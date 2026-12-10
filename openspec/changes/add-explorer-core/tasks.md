@@ -66,7 +66,7 @@
 
 ## 9. Integration checks
 
-- [ ] 9.1 Run `cargo clippy -- -D warnings` and `cargo test`; verify both pass
+- [x] 9.1 Run `cargo clippy -- -D warnings` and `cargo test`; verify both pass
 - [ ] 9.2 Walk every scenario in the four spec files on a release build (`cargo run --release`) and tick them off in the change notes; verify none fail
 - [ ] 9.3 Update README.md with what cairn does today, how to build it, and a link to `docs/learn/`; verify the build steps work from a fresh clone
 

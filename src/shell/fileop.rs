@@ -212,7 +212,7 @@ mod tests {
         fs::create_dir_all(&from).unwrap();
         fs::create_dir_all(&to).unwrap();
         let a = file(&from, "a.txt", "one");
-        let record = copy(&[a.clone()], &to, HIDE).unwrap().unwrap();
+        let record = copy(std::slice::from_ref(&a), &to, HIDE).unwrap().unwrap();
         assert_eq!(fs::read_to_string(to.join("a.txt")).unwrap(), "one");
         assert!(a.exists());
         undo(&record, Delete::Permanent, HIDE).unwrap();
@@ -239,7 +239,7 @@ mod tests {
         let to = t.0.join("to");
         fs::create_dir_all(&to).unwrap();
         let a = file(&t.0, "a.txt", "m");
-        let record = move_to(&[a.clone()], &to, HIDE).unwrap().unwrap();
+        let record = move_to(std::slice::from_ref(&a), &to, HIDE).unwrap().unwrap();
         assert!(!a.exists() && to.join("a.txt").exists());
         undo(&record, Delete::Permanent, HIDE).unwrap();
         assert!(a.exists() && !to.join("a.txt").exists());
@@ -269,7 +269,7 @@ mod tests {
         let a = file(&t.0, "a.txt", "x");
         // Share mode 0 means no other process may open, rename or delete the file.
         let _held = fs::OpenOptions::new().read(true).share_mode(0).open(&a).unwrap();
-        let result = delete(&[a.clone()], Delete::Permanent, HIDE);        assert!(a.exists(), "a locked file must stay");
+        let result = delete(std::slice::from_ref(&a), Delete::Permanent, HIDE);        assert!(a.exists(), "a locked file must stay");
         assert!(result.is_err(), "the failure must be reported");
     }
 }

@@ -15,10 +15,10 @@ pub fn read_folder(path: &Path) -> io::Result<Vec<Entry>> {
         let Ok(item) = item else { continue };
         let Ok(mut meta) = item.metadata() else { continue };
         // A link to a folder should look like a folder.
-        if meta.is_symlink() {
-            if let Ok(target) = fs::metadata(item.path()) {
-                meta = target;
-            }
+        if meta.is_symlink()
+            && let Ok(target) = fs::metadata(item.path())
+        {
+            meta = target;
         }
         entries.push(entry_from(item.file_name().to_string_lossy().into_owned(), &meta));
     }

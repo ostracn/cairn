@@ -42,7 +42,7 @@ fn decode(bytes: &[u8]) -> Vec<PathBuf> {
     if !wide || start > bytes.len() {
         return Vec::new();
     }
-    let units: Vec<u16> = bytes[start..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let units: Vec<u16> = bytes[start..].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
     units.split(|u| *u == 0).take_while(|s| !s.is_empty()).map(|s| PathBuf::from(OsString::from_wide(s))).collect()
 }
 
@@ -156,8 +156,8 @@ mod tests {
         assert!(decode(&[0xff; 20]).is_empty());
     }
 
-    // The clipboard is shared by the whole desktop, so this is the only test that touches it.
     #[test]
+    #[ignore = "overwrites the real desktop clipboard: cargo test -- --ignored"]
     fn clipboard_round_trip() {
         write(&sample(), Effect::Move).unwrap();
         assert_eq!(read(), (sample(), Effect::Move));

@@ -238,11 +238,11 @@ mod tests {
 
     #[gpui_kit::test]
     fn tabs_keep_their_own_folder_and_history(cx: &mut TestAppContext) {
-        cx.update(|cx| gpui_kit::init(cx));
+        cx.update(gpui_kit::init);
         let parent = TempDir::new("tabs");
         let child = parent.0.join("child");
         std::fs::create_dir(&child).unwrap();
-        let (explorer, cx) = cx.add_window_view(|window, cx| Explorer::new(window, cx));
+        let (explorer, cx) = cx.add_window_view(Explorer::new);
         cx.run_until_parked();
 
         // Point the first tab at the temp folder, then open a second tab and move it.
@@ -278,7 +278,7 @@ mod tests {
         });
         let parent = TempDir::new("start-focus");
         std::fs::write(parent.0.join("one.txt"), b"x").unwrap();
-        let (explorer, cx) = cx.add_window_view(|window, cx| Explorer::new(window, cx));
+        let (explorer, cx) = cx.add_window_view(Explorer::new);
         cx.run_until_parked();
         let tab = explorer.read_with(cx, |e, _| e.active_tab().clone());
         cx.update(|window, cx| tab.update(cx, |t, cx| t.open(parent.0.clone(), window, cx)));
@@ -296,8 +296,8 @@ mod tests {
 
     #[gpui_kit::test]
     fn close_tab_keeps_at_least_one(cx: &mut TestAppContext) {
-        cx.update(|cx| gpui_kit::init(cx));
-        let (explorer, cx) = cx.add_window_view(|window, cx| Explorer::new(window, cx));
+        cx.update(gpui_kit::init);
+        let (explorer, cx) = cx.add_window_view(Explorer::new);
         cx.update(|window, cx| explorer.update(cx, |e, cx| e.new_tab(window, cx)));
         cx.update(|window, cx| {
             explorer.update(cx, |e, cx| {
