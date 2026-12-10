@@ -18,7 +18,7 @@ pub fn apply(cx: &mut App) {
     let font_installed = cx.text_system().all_font_names().iter().any(|name| name == FONT);
     Theme::update(cx, |theme| {
         let clear = rgb_alpha((0, 0, 0), 0.);
-        let (layer, hover) = if dark { (rgb_alpha((0x20, 0x20, 0x20), 0.6), rgb_alpha((255, 255, 255), 0.07)) } else { (rgb_alpha((255, 255, 255), 0.65), rgb_alpha((0, 0, 0), 0.05)) };
+        let (layer, hover) = if dark { (rgb_alpha((0x20, 0x20, 0x20), 0.75), rgb_alpha((255, 255, 255), 0.07)) } else { (rgb_alpha((255, 255, 255), 0.65), rgb_alpha((0, 0, 0), 0.05)) };
         let selected = rgb_alpha(accent, if dark { 0.40 } else { 0.28 });
         theme.background = clear;
         theme.title_bar = clear;
@@ -31,7 +31,9 @@ pub fn apply(cx: &mut App) {
         theme.tab_active = layer;
         theme.table = layer;
         theme.table_even = layer;
-        theme.table_head = clear;
+        // The header sits on the same layer as the rows so its text stays readable on a light backdrop.
+        theme.table_head = layer;
+        theme.table_head_foreground = theme.foreground;
         theme.table_hover = hover;
         theme.list_hover = hover;
         theme.table_active = selected;
@@ -51,7 +53,26 @@ mod tests {
     use super::apply;
     use crate::shell::appearance;
     use gpui_kit::TestAppContext;
+    use gpui_kit::Hsla;
+    use gpui_kit::Rgba;
     use gpui_kit::component::ActiveTheme as _;
+
+    fn luminance(c: [f32; 3]) -> f32 {
+        let lin = |v: f32| if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+        0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+    }
+
+    fn over(top: Hsla, under: [f32; 3]) -> [f32; 3] {
+        let t = Rgba::from(top);
+        [t.r * t.a + under[0] * (1. - t.a), t.g * t.a + under[1] * (1. - t.a), t.b * t.a + under[2] * (1. - t.a)]
+    }
+
+    fn contrast(text: Hsla, layer: Hsla, backdrop: f32) -> f32 {
+        let under = over(layer, [backdrop; 3]);
+        let t = Rgba::from(text);
+        let (a, b) = (luminance([t.r, t.g, t.b]) + 0.05, luminance(under) + 0.05);
+        a.max(b) / a.min(b)
+    }
 
     #[gpui_kit::test]
     fn the_backdrop_shows_through_and_the_list_has_a_layer(cx: &mut TestAppContext) {
@@ -64,6 +85,14 @@ mod tests {
             assert_eq!(theme.tokens.sidebar.color.a, 0., "the sidebar token follows the colour");
             assert!(theme.table.a > 0. && theme.table.a < 1.);
             assert!(theme.popover.a > 0.9, "popups must stay readable");
+            assert_eq!(theme.table_head, theme.table);
+            // Acrylic can be anything from black to white behind the layer; the worst case must still read.
+            for backdrop in [0., 0.25, 0.5, 0.75, 1.] {
+                for text in [theme.table_head_foreground, theme.foreground] {
+                    let ratio = contrast(text, theme.table, backdrop);
+                    assert!(ratio >= 4.5, "contrast {ratio} on a backdrop of {backdrop}");
+                }
+            }
         });
     }
 }

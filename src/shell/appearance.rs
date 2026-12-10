@@ -31,13 +31,22 @@ pub fn apply_backdrop(window: &impl HasWindowHandle, dark: bool) {
     let hwnd = HWND(handle.hwnd.get() as *mut _);
     let dark = i32::from(dark);
     let transient_window = 3i32; // DWMSBT_TRANSIENTWINDOW, the acrylic backdrop
-    let all_over = MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
+    // A -1 margin makes DWM paint its own caption buttons under gpui's; a 1px bottom strip is the smallest
+    // extension that should still switch the backdrop on, and it leaves the caption area alone.
+    let bottom_strip = MARGINS { cxLeftWidth: 0, cxRightWidth: 0, cyTopHeight: 0, cyBottomHeight: 1 };
     // SAFETY: hwnd is this process's live window; each value outlives its call and the sizes match the types.
     unsafe {
-        let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark as *const i32 as *const _, 4);
-        let _ = DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &transient_window as *const i32 as *const _, 4);
-        // Without this DWM draws the backdrop only in the frame, not behind the client area.
-        let _ = DwmExtendFrameIntoClientArea(hwnd, &all_over);
+        report("dark mode", DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark as *const i32 as *const _, 4));
+        report("backdrop", DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &transient_window as *const i32 as *const _, 4));
+        // Without any extension DWM draws the backdrop only in the frame, not behind the client area.
+        report("frame extension", DwmExtendFrameIntoClientArea(hwnd, &bottom_strip));
+    }
+}
+
+// The app works without a backdrop, so a failure is logged, not fatal.
+fn report(what: &str, result: windows::core::Result<()>) {
+    if let Err(error) = result {
+        eprintln!("cairn: could not set {what}: {error}");
     }
 }
 
