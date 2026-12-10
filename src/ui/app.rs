@@ -49,38 +49,10 @@ actions!(
     ]
 );
 
+// Tests bind the defaults only; the real app passes the user's overrides to keys::install.
+#[cfg(test)]
 pub fn bind_keys(cx: &mut App) {
-    cx.bind_keys([
-        KeyBinding::new("ctrl-t", NewTab, Some("Explorer")),
-        KeyBinding::new("ctrl-w", CloseTab, Some("Explorer")),
-        KeyBinding::new("ctrl-tab", NextTab, Some("Explorer")),
-        KeyBinding::new("f5", Refresh, Some("Explorer")),
-        KeyBinding::new("enter", OpenSelected, Some("Tab")),
-        KeyBinding::new("ctrl-a", SelectAll, Some("Tab")),
-        KeyBinding::new("ctrl-shift-n", NewFolder, Some("Tab")),
-        KeyBinding::new("f2", RenameSelected, Some("Tab")),
-        KeyBinding::new("delete", DeleteSelected, Some("Tab")),
-        KeyBinding::new("shift-delete", DeletePermanently, Some("Tab")),
-        KeyBinding::new("ctrl-c", CopySelected, Some("Tab")),
-        KeyBinding::new("ctrl-x", CutSelected, Some("Tab")),
-        KeyBinding::new("ctrl-v", Paste, Some("Tab")),
-        KeyBinding::new("ctrl-z", Undo, Some("Tab")),
-        KeyBinding::new("alt-enter", Properties, Some("Tab")),
-        KeyBinding::new("escape", CancelPrompt, Some("Tab")),
-        KeyBinding::new("backspace", GoUp, Some("Tab")),
-        KeyBinding::new("up", MoveUp, Some("Tab")),
-        KeyBinding::new("down", MoveDown, Some("Tab")),
-        KeyBinding::new("home", MoveHome, Some("Tab")),
-        KeyBinding::new("end", MoveEnd, Some("Tab")),
-        KeyBinding::new("pageup", MovePageUp, Some("Tab")),
-        KeyBinding::new("pagedown", MovePageDown, Some("Tab")),
-        KeyBinding::new("shift-up", ExtendUp, Some("Tab")),
-        KeyBinding::new("shift-down", ExtendDown, Some("Tab")),
-        KeyBinding::new("shift-home", ExtendHome, Some("Tab")),
-        KeyBinding::new("shift-end", ExtendEnd, Some("Tab")),
-        KeyBinding::new("shift-pageup", ExtendPageUp, Some("Tab")),
-        KeyBinding::new("shift-pagedown", ExtendPageDown, Some("Tab")),
-    ]);
+    super::keys::install(cx, &[], None);
 }
 
 pub struct Explorer {
@@ -108,7 +80,13 @@ impl Explorer {
             problems: Vec::new(),
         };
         explorer.new_tab(window, cx);
+        super::keys::watch(window, cx);
         explorer
+    }
+
+    #[cfg(test)]
+    pub fn problems(&self) -> &[String] {
+        &self.problems
     }
 
     pub fn set_problems(&mut self, problems: Vec<String>) {

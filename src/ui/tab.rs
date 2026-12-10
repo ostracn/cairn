@@ -1629,4 +1629,50 @@ mod tests {
         assert_eq!(tab.read_with(cx, |t, cx| t.shown_names(cx)), ["busy.txt"]);
         assert!(tab.read_with(cx, |t, _| t.notice().is_some()));
     }
+
+    #[gpui_kit::test]
+    fn text_boxes_keep_their_keys_when_a_binding_uses_them(cx: &mut TestAppContext) {
+        let a = TempDir::new("tab-textkeys");
+        fs::create_dir(a.0.join("zsub")).unwrap();
+        let (tab, cx) = hidden_tab(cx, a.0.clone());
+        let user = |k: &str, c: &str| (k.to_string(), Some(c.to_string()));
+        cx.update(|_, cx| {
+            let shortcuts = [
+                user("space", "open"),
+                user("d", "delete"),
+                user("shift-space", "select_all"),
+            ];
+            assert!(crate::ui::keys::install(cx, &shortcuts, None).is_empty());
+        });
+        cx.update(|window, cx| {
+            tab.update(cx, |t, cx| t.filter.update(cx, |f, cx| f.focus(window, cx)))
+        });
+        let value = |tab: &gpui_kit::Entity<Tab>, cx: &mut gpui_kit::VisualTestContext| {
+            tab.read_with(cx, |t, cx| t.filter.read(cx).value().to_string())
+        };
+        cx.update(|window, cx| window.input("a d b", cx));
+        assert_eq!(value(&tab, cx), "a d b");
+        cx.update(|window, cx| window.press("backspace", cx));
+        assert_eq!(value(&tab, cx), "a d ");
+        cx.update(|window, cx| window.press("home", cx));
+        cx.update(|window, cx| window.input("x", cx));
+        assert_eq!(value(&tab, cx), "xa d ");
+        cx.update(|window, cx| window.press("end", cx));
+        cx.update(|window, cx| window.input("y", cx));
+        assert_eq!(value(&tab, cx), "xa d y");
+        cx.update(|window, cx| window.press("ctrl-a", cx));
+        cx.update(|window, cx| window.input("z", cx));
+        assert_eq!(value(&tab, cx), "z");
+        assert_eq!(tab.read_with(cx, |t, _| t.current().to_path_buf()), a.0);
+
+        // The same key still works from the list.
+        cx.update(|window, cx| tab.update(cx, |t, cx| t.focus.focus(window, cx)));
+        cx.update(|window, cx| window.click(("row", 0usize), cx));
+        cx.update(|window, cx| window.press("space", cx));
+        cx.run_until_parked();
+        assert_eq!(
+            tab.read_with(cx, |t, _| t.current().to_path_buf()),
+            a.0.join("zsub")
+        );
+    }
 }

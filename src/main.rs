@@ -10,10 +10,14 @@ fn main() {
         .with_assets(ui::assets::AppAssets)
         .run(|cx| {
             gpui_kit::init(cx);
-            let (settings, problems) = model::settings::load();
+            let (settings, mut problems) = model::settings::load();
             let backdrop = shell::appearance::backdrop(settings.transparency);
             ui::theme::apply(cx, backdrop);
-            ui::app::bind_keys(cx);
+            problems.extend(ui::keys::install(
+                cx,
+                &settings.shortcuts,
+                model::settings::path(),
+            ));
             // Mica here only means "not opaque", so the swap chain keeps alpha; apply_backdrop switches it to acrylic.
             let options = WindowOptions {
                 window_background: if backdrop == shell::appearance::Backdrop::Solid {
