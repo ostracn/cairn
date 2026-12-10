@@ -6,7 +6,7 @@ use gpui_kit::component::{
 use gpui_kit::*;
 use std::path::PathBuf;
 
-actions!(cairn, [NewTab, CloseTab, NextTab, Refresh]);
+actions!(cairn, [NewTab, CloseTab, NextTab, Refresh, OpenSelected, SelectAll]);
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
@@ -14,6 +14,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-w", CloseTab, Some("Explorer")),
         KeyBinding::new("ctrl-tab", NextTab, Some("Explorer")),
         KeyBinding::new("f5", Refresh, Some("Explorer")),
+        KeyBinding::new("enter", OpenSelected, Some("Tab")),
+        KeyBinding::new("ctrl-a", SelectAll, Some("Tab")),
     ]);
 }
 

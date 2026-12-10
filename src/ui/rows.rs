@@ -1,7 +1,9 @@
 use crate::model::entry::Entry;
 use crate::model::sort::{SortKey, sort_entries};
 use chrono::{DateTime, Local};
-use gpui_kit::component::table::{Column, TableDelegate, TableState};
+use gpui_kit::component::{ActiveTheme as _, table::{Column, TableDelegate, TableEvent, TableState}};
+use std::collections::HashSet;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 const COLUMNS: [(SortKey, &str, f32); 4] = [
@@ -18,11 +20,14 @@ pub struct FolderRows {
     key: SortKey,
     ascending: bool,
     show_hidden: bool,
+    // Names are unique in a folder, so selection survives sorting and refresh.
+    selected: HashSet<String>,
+    anchor: Option<String>,
 }
 
 impl FolderRows {
     pub fn new() -> FolderRows {
-        FolderRows { all: Vec::new(), shown: Vec::new(), key: SortKey::Name, ascending: true, show_hidden: false }
+        FolderRows { all: Vec::new(), shown: Vec::new(), key: SortKey::Name, ascending: true, show_hidden: false, selected: HashSet::new(), anchor: None }
     }
 
     pub fn set_entries(&mut self, entries: Vec<Entry>) {
@@ -42,6 +47,46 @@ impl FolderRows {
         self.rebuild();
     }
 
+    pub fn entry(&self, row: usize) -> Option<&Entry> {
+        self.shown.get(row)
+    }
+
+    pub fn clear_selection(&mut self) {
+        self.selected.clear();
+        self.anchor = None;
+    }
+
+    pub fn select_all(&mut self) {
+        self.selected = self.shown.iter().map(|e| e.name.clone()).collect();
+    }
+
+    /// The selected entries in the order the table shows them.
+    pub fn selected_entries(&self) -> Vec<Entry> {
+        self.shown.iter().filter(|e| self.selected.contains(&e.name)).cloned().collect()
+    }
+
+    /// Plain click selects one row, Ctrl toggles it, Shift selects from the anchor row to it.
+    pub fn click_row(&mut self, row: usize, ctrl: bool, shift: bool) {
+        let Some(name) = self.shown.get(row).map(|e| e.name.clone()) else { return };
+        if shift {
+            let from = self.anchor.as_ref().and_then(|a| self.shown.iter().position(|e| &e.name == a)).unwrap_or(row);
+            let (low, high) = (from.min(row), from.max(row));
+            if !ctrl {
+                self.selected.clear();
+            }
+            self.selected.extend(self.shown[low..=high].iter().map(|e| e.name.clone()));
+            return;
+        }
+        if ctrl {
+            if !self.selected.remove(&name) {
+                self.selected.insert(name.clone());
+            }
+        } else {
+            self.selected = HashSet::from([name.clone()]);
+        }
+        self.anchor = Some(name);
+    }
+
     #[cfg(test)]
     pub fn names(&self) -> Vec<&str> {
         self.shown.iter().map(|e| e.name.as_str()).collect()
@@ -50,6 +95,9 @@ impl FolderRows {
     fn rebuild(&mut self) {
         self.shown = self.all.iter().filter(|e| self.show_hidden || !e.hidden).cloned().collect();
         sort_entries(&mut self.shown, self.key, self.ascending);
+        // Rows that are hidden or gone from the folder cannot stay selected.
+        let present: HashSet<&str> = self.shown.iter().map(|e| e.name.as_str()).collect();
+        self.selected.retain(|name| present.contains(name.as_str()));
     }
 }
 
@@ -124,6 +172,22 @@ impl TableDelegate for FolderRows {
             }))
     }
 
+    fn render_tr(&mut self, row: usize, _: &mut Window, cx: &mut Context<TableState<Self>>) -> Stateful<Div> {
+        let selected = self.shown.get(row).is_some_and(|e| self.selected.contains(&e.name));
+        div()
+            .id(("row", row))
+            .when(selected, |d| d.bg(cx.theme().accent))
+            .on_click(cx.listener(move |table, e: &ClickEvent, _, cx| {
+                if e.click_count() == 2 {
+                    cx.emit(TableEvent::DoubleClickedRow(row));
+                } else {
+                    let m = e.modifiers();
+                    table.delegate_mut().click_row(row, m.secondary(cx), m.shift);
+                }
+                cx.notify();
+            }))
+    }
+
     fn render_td(&mut self, row: usize, col: usize, _: &mut Window, _: &mut Context<TableState<Self>>) -> impl IntoElement {
         div().child(cell_text(&self.shown[row], col))
     }
@@ -172,6 +236,38 @@ mod tests {
         assert_eq!(r.names(), ["dir", "file10", "secret", "file2"]);
         r.click_header(SortKey::Name);
         assert_eq!(r.names(), ["dir", "file2", "file10", "secret"]);
+    }
+
+    #[test]
+    fn plain_ctrl_and_shift_clicks_select() {
+        let mut r = rows();
+        let names = |r: &FolderRows| r.selected_entries().into_iter().map(|e| e.name).collect::<Vec<_>>();
+        r.click_row(1, false, false);
+        assert_eq!(names(&r), ["file2"]);
+        r.click_row(2, true, false);
+        assert_eq!(names(&r), ["file2", "file10"]);
+        r.click_row(1, true, false);
+        assert_eq!(names(&r), ["file10"]);
+        r.click_row(0, false, false);
+        r.click_row(2, false, true);
+        assert_eq!(names(&r), ["dir", "file2", "file10"]);
+        r.click_row(1, false, true);
+        assert_eq!(names(&r), ["dir", "file2"]);
+        r.select_all();
+        assert_eq!(names(&r).len(), 3);
+        r.click_row(99, false, false);
+        assert_eq!(names(&r).len(), 3);
+    }
+
+    #[test]
+    fn selection_survives_sort_and_drops_hidden_rows() {
+        let mut r = rows();
+        r.set_show_hidden(true);
+        r.click_row(3, false, false);
+        r.click_header(SortKey::Size);
+        assert_eq!(r.selected_entries()[0].name, "secret");
+        r.set_show_hidden(false);
+        assert!(r.selected_entries().is_empty());
     }
 
     #[test]

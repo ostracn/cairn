@@ -29,8 +29,8 @@
 ## 4. Opening and selection
 
 - [ ] 4.1 Implement `shell/open.rs` (open with default app; Properties via the "properties" verb) and wire double-click and Enter; verify a .txt opens in its default app and a folder opens in cairn
-- [ ] 4.2 Add selection: click, Shift+click range, Ctrl+click toggle, Ctrl+A; verify with a headless UI test
-- [ ] 4.3 Write `docs/learn/04-unsafe-and-the-windows-api.md` (what `unsafe` means, why it is fenced into `src/shell/`, wide strings, `windows::core::Result`) pointing at `open.rs`, and verify the pointers exist
+- [x] 4.2 Add selection: click, Shift+click range, Ctrl+click toggle, Ctrl+A; verify with a headless UI test
+- [x] 4.3 Write `docs/learn/04-unsafe-and-the-windows-api.md` (what `unsafe` means, why it is fenced into `src/shell/`, wide strings, `windows::core::Result`) pointing at `open.rs`, and verify the pointers exist
 
 ## 5. File operations
 
