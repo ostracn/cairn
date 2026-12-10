@@ -10,13 +10,16 @@ fn main() {
         gpui_kit::init(cx);
         ui::theme::apply(cx);
         ui::app::bind_keys(cx);
-        // Blurred is DWM acrylic on Windows (gpui-pre-windows window.rs); Mica only tints with the wallpaper.
+        // Mica here only means "not opaque", so the swap chain keeps alpha; apply_backdrop switches it to acrylic.
         let options = WindowOptions {
-            window_background: WindowBackgroundAppearance::Blurred,
+            window_background: WindowBackgroundAppearance::MicaBackdrop,
             titlebar: Some(TitlebarOptions { title: Some("cairn".into()), ..TitleBar::title_bar_options() }),
             ..TitleBar::window_options()
         };
-        gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| ui::app::Explorer::new(window, cx)))
+        gpui_kit::open_window(options, cx, |window, cx| {
+            shell::appearance::apply_backdrop(window, shell::appearance::read().dark);
+            cx.new(|cx| ui::app::Explorer::new(window, cx))
+        })
             .detach_and_log_err(cx);
     });
 }

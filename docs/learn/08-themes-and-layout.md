@@ -16,7 +16,7 @@ Look at `src/ui/theme.rs:32`: the file list gets a half-see-through layer. The w
 
 ## Acrylic
 
-`src/main.rs:15` asks for `Blurred` when the window opens, which gpui-pre turns into Windows acrylic: the desktop behind the window shows through, blurred. The clear theme colours let you see it.
+`src/shell/appearance.rs:29` (`apply_backdrop`) asks Windows for the acrylic backdrop after the window opens. `src/main.rs` keeps a non-opaque background so gpui keeps an alpha channel. The clear theme colours then let the blurred desktop show through.
 
 ## Layout is a tree of builders
 

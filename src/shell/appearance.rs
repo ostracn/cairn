@@ -1,3 +1,9 @@
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::Graphics::Dwm::{
+    DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
+};
+use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::core::{PCWSTR, w};
 
@@ -15,6 +21,24 @@ pub fn read() -> Appearance {
     let apps_light = dword(w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"), w!("AppsUseLightTheme"));
     let accent = dword(w!("Software\\Microsoft\\Windows\\DWM"), w!("AccentColor"));
     Appearance { dark: is_dark(apps_light), accent: accent_rgb(accent) }
+}
+
+/// Turns on the acrylic backdrop. gpui's own Blurred mode uses the older accent call, which a
+/// composition window (no redirection bitmap) does not show, so this asks DWM directly.
+/// The window must already have a non-opaque background so gpui's swap chain keeps its alpha.
+pub fn apply_backdrop(window: &impl HasWindowHandle, dark: bool) {
+    let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) else { return };
+    let hwnd = HWND(handle.hwnd.get() as *mut _);
+    let dark = i32::from(dark);
+    let transient_window = 3i32; // DWMSBT_TRANSIENTWINDOW, the acrylic backdrop
+    let all_over = MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
+    // SAFETY: hwnd is this process's live window; each value outlives its call and the sizes match the types.
+    unsafe {
+        let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark as *const i32 as *const _, 4);
+        let _ = DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &transient_window as *const i32 as *const _, 4);
+        // Without this DWM draws the backdrop only in the frame, not behind the client area.
+        let _ = DwmExtendFrameIntoClientArea(hwnd, &all_over);
+    }
 }
 
 /// A missing value means the Windows default, which is light.
