@@ -1,16 +1,22 @@
 use crate::shell::places::{self, Place};
 use crate::ui::tab::Tab;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    Selectable as _, button::{Button, ButtonVariants as _}, h_flex, v_flex,
+    ActiveTheme as _, Sizable as _, TitleBar, button::{Button, ButtonVariants as _}, h_flex,
+    sidebar::{Sidebar, SidebarGroup, SidebarMenu, SidebarMenuItem},
+    tab::{Tab as TabItem, TabBar},
+    v_flex,
 };
 use gpui_kit::*;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 actions!(
     cairn,
     [
         NewTab, CloseTab, NextTab, Refresh, OpenSelected, SelectAll, NewFolder, RenameSelected, DeleteSelected,
-        DeletePermanently, CopySelected, CutSelected, Paste, Undo, CancelPrompt, Properties
+        DeletePermanently, CopySelected, CutSelected, Paste, Undo, CancelPrompt, Properties, GoUp,
+        MoveUp, MoveDown, MoveHome, MoveEnd, MovePageUp, MovePageDown,
+        ExtendUp, ExtendDown, ExtendHome, ExtendEnd, ExtendPageUp, ExtendPageDown
     ]
 );
 
@@ -32,11 +38,26 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-z", Undo, Some("Tab")),
         KeyBinding::new("alt-enter", Properties, Some("Tab")),
         KeyBinding::new("escape", CancelPrompt, Some("Tab")),
+        KeyBinding::new("backspace", GoUp, Some("Tab")),
+        KeyBinding::new("up", MoveUp, Some("Tab")),
+        KeyBinding::new("down", MoveDown, Some("Tab")),
+        KeyBinding::new("home", MoveHome, Some("Tab")),
+        KeyBinding::new("end", MoveEnd, Some("Tab")),
+        KeyBinding::new("pageup", MovePageUp, Some("Tab")),
+        KeyBinding::new("pagedown", MovePageDown, Some("Tab")),
+        KeyBinding::new("shift-up", ExtendUp, Some("Tab")),
+        KeyBinding::new("shift-down", ExtendDown, Some("Tab")),
+        KeyBinding::new("shift-home", ExtendHome, Some("Tab")),
+        KeyBinding::new("shift-end", ExtendEnd, Some("Tab")),
+        KeyBinding::new("shift-pageup", ExtendPageUp, Some("Tab")),
+        KeyBinding::new("shift-pagedown", ExtendPageDown, Some("Tab")),
     ]);
 }
 
 pub struct Explorer {
     tabs: Vec<Entity<Tab>>,
+    // One per tab, in the same order: a tab that navigates redraws the sidebar highlight and its title.
+    watchers: Vec<Subscription>,
     active: usize,
     known: Vec<Place>,
     drives: Vec<Place>,
@@ -46,9 +67,9 @@ pub struct Explorer {
 impl Explorer {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Explorer {
         let focus = cx.focus_handle();
-        focus.focus(window, cx);
         let mut explorer = Explorer {
             tabs: Vec::new(),
+            watchers: Vec::new(),
             active: 0,
             known: places::known_folders(),
             drives: places::drives(),
@@ -72,61 +93,100 @@ impl Explorer {
             None => self.start_folder(),
         };
         let tab = cx.new(|cx| Tab::new(start, window, cx));
+        self.watchers.push(cx.observe(&tab, |_, _, cx| cx.notify()));
         self.tabs.push(tab);
-        self.active = self.tabs.len() - 1;
+        self.show(self.tabs.len() - 1, window, cx);
+    }
+
+    // The shown tab's file list gets the keyboard, so arrow keys work without a click.
+    fn show(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.active = ix;
+        self.active_tab().update(cx, |tab, cx| tab.focus_list(window, cx));
         cx.notify();
     }
 
-    pub fn close_tab(&mut self, ix: usize, cx: &mut Context<Self>) {
+    pub fn close_tab(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         // The window always keeps one tab.
         if self.tabs.len() > 1 && ix < self.tabs.len() {
             self.tabs.remove(ix);
-            self.active = self.active.min(self.tabs.len() - 1);
-            cx.notify();
+            drop(self.watchers.remove(ix));
+            let keep = if ix < self.active { self.active - 1 } else { self.active };
+            self.show(keep.min(self.tabs.len() - 1), window, cx);
         }
     }
 
-    pub fn next_tab(&mut self, cx: &mut Context<Self>) {
-        self.active = (self.active + 1) % self.tabs.len();
-        cx.notify();
+    pub fn next_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show((self.active + 1) % self.tabs.len(), window, cx);
     }
 
     pub fn active_tab(&self) -> &Entity<Tab> {
         &self.tabs[self.active]
     }
 
-    fn place_button(&self, id: (&'static str, usize), place: &Place, cx: &Context<Self>) -> Button {
-        let path = place.path.clone();
-        Button::new(id).ghost().label(place.name.clone()).on_click(cx.listener(move |this, _, window, cx| {
-            let path = path.clone();
-            this.active_tab().update(cx, |tab, cx| tab.open(path, window, cx));
-        }))
+    fn place_group(&self, label: &'static str, places: &[Place], current: &Path, cx: &Context<Self>) -> SidebarGroup<SidebarMenu> {
+        let items = places.iter().enumerate().map(|(i, place)| {
+            let path = place.path.clone();
+            SidebarMenuItem::new(place.name.clone())
+                .id((label, i))
+                .icon(place_icon(&place.name))
+                .active(place.path == current)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    let path = path.clone();
+                    this.active_tab().update(cx, |tab, cx| tab.open(path, window, cx));
+                }))
+        });
+        SidebarGroup::new(label).child(SidebarMenu::new().children(items))
+    }
+}
+
+fn place_icon(name: &str) -> IconName {
+    match name {
+        "Home" => IconName::House,
+        "Desktop" => IconName::Monitor,
+        "Documents" => IconName::FileText,
+        "Downloads" => IconName::Download,
+        "Pictures" => IconName::Image,
+        "Music" => IconName::Music,
+        "Videos" => IconName::Video,
+        _ => IconName::HardDrive,
     }
 }
 
 impl Render for Explorer {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tab_strip = self.tabs.iter().enumerate().map(|(ix, tab)| {
-            h_flex()
-                .child(
-                    Button::new(("tab", ix))
-                        .ghost()
-                        .label(tab.read(cx).title())
-                        .selected(ix == self.active)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.active = ix;
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    Button::new(("close", ix))
-                        .ghost()
-                        .label("x")
-                        .on_click(cx.listener(move |this, _, _, cx| this.close_tab(ix, cx))),
-                )
-        }).collect::<Vec<_>>();
-        let known = self.known.iter().enumerate().map(|(i, p)| self.place_button(("known", i), p, cx)).collect::<Vec<_>>();
-        let drives = self.drives.iter().enumerate().map(|(i, p)| self.place_button(("drive", i), p, cx)).collect::<Vec<_>>();
+        let current = self.active_tab().read(cx).current().to_path_buf();
+        let tab_items = self.tabs.iter().enumerate().map(|(ix, tab)| {
+            TabItem::new().icon(IconName::Folder).label(tab.read(cx).title()).suffix(
+                Button::new(("close", ix)).ghost().xsmall().icon(IconName::X).tooltip("Close tab (Ctrl+W)").on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        // The click must not also reach the tab underneath and select it.
+                        cx.stop_propagation();
+                        this.close_tab(ix, window, cx);
+                    },
+                )),
+            )
+        });
+        let tab_bar = TabBar::new("tabs")
+            .selected_index(self.active)
+            .on_click(cx.listener(|this, ix: &usize, window, cx| {
+                if *ix < this.tabs.len() {
+                    this.show(*ix, window, cx);
+                }
+            }))
+            .children(tab_items)
+            .suffix(
+                Button::new("new-tab")
+                    .ghost()
+                    .small()
+                    .icon(IconName::Plus)
+                    .tooltip("New tab (Ctrl+T)")
+                    .on_click(cx.listener(|this, _, window, cx| this.new_tab(window, cx))),
+            );
+        let sidebar = Sidebar::<SidebarGroup<SidebarMenu>>::new("places")
+            .w(px(220.))
+            .collapsible(false)
+            .child(self.place_group("Quick access", &self.known, &current, cx))
+            .child(self.place_group("This PC", &self.drives, &current, cx));
 
         v_flex()
             .id("explorer")
@@ -134,24 +194,18 @@ impl Render for Explorer {
             .track_focus(&self.focus)
             .size_full()
             .on_action(cx.listener(|this, _: &NewTab, window, cx| this.new_tab(window, cx)))
-            .on_action(cx.listener(|this, _: &CloseTab, _, cx| this.close_tab(this.active, cx)))
-            .on_action(cx.listener(|this, _: &NextTab, _, cx| this.next_tab(cx)))
+            .on_action(cx.listener(|this, _: &CloseTab, window, cx| this.close_tab(this.active, window, cx)))
+            .on_action(cx.listener(|this, _: &NextTab, window, cx| this.next_tab(window, cx)))
             .on_action(cx.listener(|this, _: &Refresh, window, cx| {
                 this.active_tab().update(cx, |tab, cx| tab.refresh(window, cx));
             }))
-            .child(
-                h_flex().children(tab_strip).child(
-                    Button::new("new-tab")
-                        .ghost()
-                        .label("+")
-                        .on_click(cx.listener(|this, _, window, cx| this.new_tab(window, cx))),
-                ),
-            )
+            // The bar is a window drag area on Windows; occlude keeps clicks on the tabs from becoming drags.
+            .child(TitleBar::new().bg(cx.theme().title_bar).child(div().occlude().min_w_0().child(tab_bar)))
             .child(
                 h_flex()
                     .flex_1()
                     .min_h_0()
-                    .child(v_flex().w(px(180.)).p_2().children(known).child(div().h_4()).children(drives))
+                    .child(sidebar)
                     .child(div().flex_1().min_w_0().h_full().child(self.active_tab().clone())),
             )
     }
@@ -162,6 +216,7 @@ mod tests {
     use super::Explorer;
     use crate::model::listing::tests::TempDir;
     use gpui_kit::TestAppContext;
+    use gpui_kit::test::TestWindowExt as _;
 
     #[gpui_kit::test]
     fn tabs_keep_their_own_folder_and_history(cx: &mut TestAppContext) {
@@ -183,7 +238,7 @@ mod tests {
         cx.run_until_parked();
 
         assert_eq!(second.read_with(cx, |t, _| t.current().to_path_buf()), child);
-        explorer.update(cx, |e, cx| e.next_tab(cx));
+        cx.update(|window, cx| explorer.update(cx, |e, cx| e.next_tab(window, cx)));
         let shown = explorer.read_with(cx, |e, _| e.active_tab().clone());
         assert_eq!(shown.read_with(cx, |t, _| t.current().to_path_buf()), parent.0);
         // The first tab's only history step is its own move to the temp folder.
@@ -198,13 +253,39 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn the_file_list_has_the_keyboard_from_the_start(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            super::bind_keys(cx);
+        });
+        let parent = TempDir::new("start-focus");
+        std::fs::write(parent.0.join("one.txt"), b"x").unwrap();
+        let (explorer, cx) = cx.add_window_view(|window, cx| Explorer::new(window, cx));
+        cx.run_until_parked();
+        let tab = explorer.read_with(cx, |e, _| e.active_tab().clone());
+        cx.update(|window, cx| tab.update(cx, |t, cx| t.open(parent.0.clone(), window, cx)));
+        cx.run_until_parked();
+        // No click and no manual focus: the first key press already reaches the list.
+        cx.update(|window, cx| window.press("down", cx));
+        assert_eq!(tab.read_with(cx, |t, cx| t.selected_entries(cx).len()), 1);
+        // A new tab takes the keyboard too.
+        cx.update(|window, cx| explorer.update(cx, |e, cx| e.new_tab(window, cx)));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.press("down", cx));
+        let second = explorer.read_with(cx, |e, _| e.active_tab().clone());
+        assert_eq!(second.read_with(cx, |t, cx| t.selected_entries(cx).len()), 1);
+    }
+
+    #[gpui_kit::test]
     fn close_tab_keeps_at_least_one(cx: &mut TestAppContext) {
         cx.update(|cx| gpui_kit::init(cx));
         let (explorer, cx) = cx.add_window_view(|window, cx| Explorer::new(window, cx));
         cx.update(|window, cx| explorer.update(cx, |e, cx| e.new_tab(window, cx)));
-        explorer.update(cx, |e, cx| {
-            e.close_tab(1, cx);
-            e.close_tab(0, cx);
+        cx.update(|window, cx| {
+            explorer.update(cx, |e, cx| {
+                e.close_tab(1, window, cx);
+                e.close_tab(0, window, cx);
+            })
         });
         assert_eq!(explorer.read_with(cx, |e, _| e.tabs.len()), 1);
     }

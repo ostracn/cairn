@@ -8,13 +8,16 @@ use crate::shell::fileop::{self, Delete, Ui};
 use crate::shell::menu;
 use crate::shell::open;
 use crate::ui::app::{
-    CancelPrompt, CopySelected, CutSelected, DeletePermanently, DeleteSelected, NewFolder, OpenSelected, Paste,
-    Properties, RenameSelected, SelectAll, Undo,
+    CancelPrompt, CopySelected, CutSelected, DeletePermanently, DeleteSelected, ExtendDown, ExtendEnd, ExtendHome,
+    ExtendPageDown, ExtendPageUp, ExtendUp, GoUp, MoveDown, MoveEnd, MoveHome, MovePageDown, MovePageUp, MoveUp,
+    NewFolder, OpenSelected, Paste, Properties, RenameSelected, SelectAll, Undo,
 };
-use crate::ui::rows::FolderRows;
+use crate::ui::rows::{FolderRows, PAGE, Step};
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Selectable as _, button::{Button, ButtonVariants as _}, h_flex,
+    ActiveTheme as _, Disableable as _, button::{Button, ButtonVariants as _}, h_flex,
     input::{Input, InputEvent, InputState},
+    switch::Switch,
     table::{DataTable, TableEvent, TableState},
     v_flex,
 };
@@ -143,6 +146,11 @@ impl Tab {
         tab
     }
 
+    /// Gives the file list the keyboard, so the arrow keys and shortcuts work without a click.
+    pub fn focus_list(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus.focus(window, cx);
+    }
+
     pub fn current(&self) -> &Path {
         self.history.current()
     }
@@ -204,6 +212,21 @@ impl Tab {
     /// The selected entries, in table order, for the file operations to act on.
     pub fn selected_entries(&self, cx: &gpui_kit::App) -> Vec<Entry> {
         self.table.read(cx).delegate().selected_entries()
+    }
+
+    /// Arrow, Home, End and Page keys: move the cursor row (Shift: extend the selection) and keep it in view.
+    pub fn move_selection(&mut self, step: Step, extend: bool, cx: &mut Context<Self>) {
+        self.table.update(cx, |table, cx| {
+            let Some(row) = table.delegate_mut().move_cursor(step, extend) else { return };
+            let visible = table.visible_range().rows().clone();
+            if row < visible.start {
+                table.scroll_to_row(row, cx);
+            } else if row >= visible.end {
+                // Put the row at the bottom edge rather than the top, as a list does when going down.
+                table.scroll_to_row((row + 2).saturating_sub(visible.len()), cx);
+            }
+            cx.notify();
+        });
     }
 
     pub fn select_all(&mut self, cx: &mut Context<Self>) {
@@ -502,12 +525,16 @@ impl Tab {
 
     pub fn paste(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (items, effect) = clipboard::read();
-        self.paste_items(&items, effect, window, cx);
+        // Explorer empties the clipboard after a cut is pasted, so pasting again does nothing.
+        if self.paste_items(&items, effect, window, cx) && effect == Effect::Move {
+            let _ = clipboard::clear();
+        }
     }
 
-    fn paste_items(&mut self, items: &[PathBuf], effect: Effect, window: &mut Window, cx: &mut Context<Self>) {
+    /// Returns whether the paste worked, so a failed cut keeps its clipboard.
+    fn paste_items(&mut self, items: &[PathBuf], effect: Effect, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if items.is_empty() {
-            return;
+            return false;
         }
         let dest = self.history.current().to_path_buf();
         let names: Vec<String> = items.iter().filter_map(|p| Some(p.file_name()?.to_string_lossy().into_owned())).collect();
@@ -515,7 +542,9 @@ impl Tab {
             Effect::Copy => ("Cannot copy", fileop::copy(items, &dest, self.ui)),
             Effect::Move => ("Cannot move", fileop::move_to(items, &dest, self.ui)),
         };
+        let worked = result.is_ok();
         self.finish_op(what, result, |record| record, names, window, cx);
+        worked
     }
 
     pub fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -561,6 +590,8 @@ impl Tab {
                 self.search = None;
                 if !matches!(nav, Nav::Refresh) {
                     self.filter.update(cx, |input, cx| input.set_value("", window, cx));
+                    // A refresh keeps focus where it is, e.g. in a rename box that just opened.
+                    self.focus.focus(window, cx);
                 }
                 let select = std::mem::take(&mut self.select_after_load);
                 self.table.update(cx, |table, cx| {
@@ -590,6 +621,10 @@ impl Tab {
     }
 }
 
+fn mover<A: Action>(step: Step, extend: bool, cx: &mut Context<Tab>) -> impl Fn(&A, &mut Window, &mut App) + 'static {
+    cx.listener(move |tab, _: &A, _, cx| tab.move_selection(step, extend, cx))
+}
+
 impl Render for Tab {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let history = &self.history;
@@ -609,39 +644,65 @@ impl Render for Tab {
             .on_action(cx.listener(|tab, _: &Properties, _, cx| tab.properties(cx)))
             .on_action(cx.listener(|tab, _: &Undo, window, cx| tab.undo(window, cx)))
             .on_action(cx.listener(|tab, _: &CancelPrompt, window, cx| tab.cancel_prompt(window, cx)))
+            .on_action(cx.listener(|tab, _: &GoUp, window, cx| tab.up(window, cx)))
+            .on_action(mover::<MoveUp>(Step::By(-1), false, cx))
+            .on_action(mover::<MoveDown>(Step::By(1), false, cx))
+            .on_action(mover::<MoveHome>(Step::First, false, cx))
+            .on_action(mover::<MoveEnd>(Step::Last, false, cx))
+            .on_action(mover::<MovePageUp>(Step::By(-PAGE), false, cx))
+            .on_action(mover::<MovePageDown>(Step::By(PAGE), false, cx))
+            .on_action(mover::<ExtendUp>(Step::By(-1), true, cx))
+            .on_action(mover::<ExtendDown>(Step::By(1), true, cx))
+            .on_action(mover::<ExtendHome>(Step::First, true, cx))
+            .on_action(mover::<ExtendEnd>(Step::Last, true, cx))
+            .on_action(mover::<ExtendPageUp>(Step::By(-PAGE), true, cx))
+            .on_action(mover::<ExtendPageDown>(Step::By(PAGE), true, cx))
             .child(
                 h_flex()
-                    .gap_2()
-                    .p_2()
+                    .gap_1()
+                    .px_2()
+                    .py_1()
+                    .items_center()
                     .child(
                         Button::new("back")
                             .ghost()
-                            .label("<")
+                            .icon(IconName::ArrowLeft)
+                            .tooltip("Back")
                             .disabled(!history.can_back())
                             .on_click(cx.listener(|tab, _, window, cx| tab.back(window, cx))),
                     )
                     .child(
                         Button::new("forward")
                             .ghost()
-                            .label(">")
+                            .icon(IconName::ArrowRight)
+                            .tooltip("Forward")
                             .disabled(!history.can_forward())
                             .on_click(cx.listener(|tab, _, window, cx| tab.forward(window, cx))),
                     )
                     .child(
                         Button::new("up")
                             .ghost()
-                            .label("Up")
+                            .icon(IconName::ArrowUp)
+                            .tooltip("Up (Backspace)")
                             .disabled(history.up_target().is_none())
                             .on_click(cx.listener(|tab, _, window, cx| tab.up(window, cx))),
                     )
-                    .child(div().flex_1().child(Input::new(&self.address)))
+                    .child(
+                        Button::new("refresh")
+                            .ghost()
+                            .icon(IconName::RefreshCw)
+                            .tooltip("Refresh (F5)")
+                            .on_click(cx.listener(|tab, _, window, cx| tab.refresh(window, cx))),
+                    )
+                    .child(div().flex_1().px_1().child(Input::new(&self.address)))
                     .child(div().w(px(260.)).child(Input::new(&self.filter)))
                     .child(
-                        Button::new("hidden")
-                            .ghost()
-                            .label("Show hidden items")
-                            .selected(self.show_hidden)
-                            .on_click(cx.listener(|tab, _, _, cx| tab.toggle_hidden(cx))),
+                        div().pl_3().child(
+                            Switch::new("hidden")
+                                .label("Show hidden items")
+                                .checked(self.show_hidden)
+                                .on_click(cx.listener(|tab, _: &bool, _, cx| tab.toggle_hidden(cx))),
+                        ),
                     ),
             )
             .children(self.search.as_ref().map(|search| {
@@ -820,6 +881,46 @@ mod tests {
         assert_eq!(names(&tab, cx), ["a.txt", "b.txt", "c.txt"]);
         cx.update(|window, cx| window.press("ctrl-a", cx));
         assert_eq!(names(&tab, cx).len(), 4);
+    }
+
+    #[gpui_kit::test]
+    fn arrow_keys_move_selection_and_backspace_goes_up(cx: &mut TestAppContext) {
+        setup(cx);
+        let a = TempDir::new("tab-keys");
+        let sub = a.0.join("sub");
+        fs::create_dir(&sub).unwrap();
+        for name in ["a.txt", "b.txt", "c.txt", "d.txt"] {
+            fs::write(sub.join(name), b"x").unwrap();
+        }
+        let start = sub.clone();
+        let (tab, cx) = cx.add_window_view(|window, cx| Tab::new(start, window, cx));
+        cx.run_until_parked();
+        cx.update(|window, cx| tab.update(cx, |t, cx| t.focus_list(window, cx)));
+
+        cx.update(|window, cx| window.press("down", cx));
+        assert_eq!(names(&tab, cx), ["a.txt"]);
+        cx.update(|window, cx| window.press("down", cx));
+        assert_eq!(names(&tab, cx), ["b.txt"]);
+        cx.update(|window, cx| window.press("shift-down", cx));
+        assert_eq!(names(&tab, cx), ["b.txt", "c.txt"]);
+        cx.update(|window, cx| window.press("up", cx));
+        assert_eq!(names(&tab, cx), ["b.txt"], "Up moves from the extended end and drops the range");
+        cx.update(|window, cx| window.press("end", cx));
+        assert_eq!(names(&tab, cx), ["d.txt"]);
+        cx.update(|window, cx| window.press("shift-home", cx));
+        assert_eq!(names(&tab, cx), ["a.txt", "b.txt", "c.txt", "d.txt"]);
+        cx.update(|window, cx| window.press("home", cx));
+        cx.update(|window, cx| window.press("pagedown", cx));
+        assert_eq!(names(&tab, cx), ["d.txt"], "a page past the end stops at the last row");
+        cx.update(|window, cx| window.press("pageup", cx));
+        assert_eq!(names(&tab, cx), ["a.txt"]);
+
+        cx.update(|window, cx| window.press("backspace", cx));
+        cx.run_until_parked();
+        assert_eq!(tab.read_with(cx, |t, _| t.current().to_path_buf()), a.0);
+        // Navigation hands the keyboard back to the list, so the keys keep working.
+        cx.update(|window, cx| window.press("down", cx));
+        assert_eq!(names(&tab, cx), ["sub"]);
     }
 
     #[gpui_kit::test]

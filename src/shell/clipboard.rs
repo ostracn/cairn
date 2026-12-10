@@ -115,6 +115,13 @@ pub fn write(paths: &[PathBuf], effect: Effect) -> Result<()> {
     put(effect_format(), &code.to_le_bytes())
 }
 
+/// Empties the clipboard, as Explorer does after a cut is pasted, so a second paste does nothing.
+pub fn clear() -> Result<()> {
+    let _open = Open::new()?;
+    // SAFETY: the clipboard is open.
+    unsafe { EmptyClipboard() }
+}
+
 /// The files on the clipboard and whether they were copied or cut. Empty when there are none.
 pub fn read() -> (Vec<PathBuf>, Effect) {
     let Ok(_open) = Open::new() else { return (Vec::new(), Effect::Copy) };
@@ -156,5 +163,7 @@ mod tests {
         assert_eq!(read(), (sample(), Effect::Move));
         write(&sample(), Effect::Copy).unwrap();
         assert_eq!(read(), (sample(), Effect::Copy));
+        clear().unwrap();
+        assert!(read().0.is_empty(), "a cut that was pasted must not paste again");
     }
 }
