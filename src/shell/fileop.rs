@@ -83,7 +83,12 @@ fn run(ui: Ui, queue: impl FnOnce(&IFileOperation) -> Result<()>, recycle: bool)
     }
 }
 
+fn check_name(name: &str) -> Result<()> {
+    crate::model::names::validate(name).map_err(|_| Error::from(E_INVALIDARG))
+}
+
 pub fn new_folder(parent: &Path, name: &str, ui: Ui) -> Result<()> {
+    check_name(name)?;
     let parent_item = item(parent)?;
     let name = wide(OsStr::new(name));
     // SAFETY: `name` ends in a zero and outlives the call.
@@ -91,6 +96,7 @@ pub fn new_folder(parent: &Path, name: &str, ui: Ui) -> Result<()> {
 }
 
 pub fn rename(path: &Path, new_name: &str, ui: Ui) -> Result<Undo> {
+    check_name(new_name)?;
     if path.with_file_name(new_name).exists() {
         return Err(Error::from(ERROR_ALREADY_EXISTS.to_hresult()));
     }
