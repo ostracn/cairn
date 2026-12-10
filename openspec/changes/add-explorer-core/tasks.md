@@ -53,7 +53,7 @@
 
 - [ ] 7.1 Implement `shell/menu.rs` (context menu for selected items and for the folder background, run the chosen command, refresh after); verify by hand that an installed app's entry appears and runs
 - [ ] 7.2 Wire Alt+Enter and the Properties action to `open.rs`; verify the Windows dialog opens for a file and a folder
-- [ ] 7.3 Write `docs/learn/07-talking-to-windows-shell.md` (shell items, PIDLs, message loops in plain terms) and verify the pointers exist
+- [x] 7.3 Write `docs/learn/07-talking-to-windows-shell.md` (shell items, PIDLs, message loops in plain terms) and verify the pointers exist
 
 ## 8. Integration checks
 
