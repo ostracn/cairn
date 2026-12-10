@@ -1,5 +1,9 @@
 use gpui_kit::*;
 
+// Nothing in the UI calls the model until group 3.
+#[allow(dead_code)]
+mod model;
+
 struct Empty;
 
 impl Render for Empty {

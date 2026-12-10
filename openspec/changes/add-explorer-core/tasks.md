@@ -9,12 +9,13 @@
 
 ## 2. Folder model (pure Rust)
 
-- [ ] 2.1 Implement `model/entry.rs` and `model/listing.rs` (read a folder into entries with name, kind, size, modified, hidden/system flag; return an error for unreadable folders) and verify unit tests on a temp folder cover files, subfolders, a hidden file and a missing folder
-- [ ] 2.2 Implement `model/sort.rs` (folders first; name natural and case-insensitive; type, size, modified; ascending/descending) and verify tests including file1/file2/file10 and ties
-- [ ] 2.3 Implement `model/history.rs` (back, forward, up, visiting a new folder clears forward) and verify tests for each scenario in the file-browsing spec's Navigation requirement
-- [ ] 2.4 Implement `model/names.rs` (reject `< > : " / \ | ? *`, trailing dot or space, reserved names CON, PRN, AUX, NUL, COM1-9, LPT1-9 with or without extension; next free "New folder (n)") and verify tests for each rule
-- [ ] 2.5 Add a test-only benchmark listing a generated 100,000-file temp folder; verify it completes and record the time in the task notes
-- [ ] 2.6 Write `docs/learn/02-structs-results-and-tests.md` (structs, enums, `Result` and `?`, ownership of `Vec<Entry>`, `#[test]`) pointing at cairn's model code, and verify the pointers exist
+- [x] 2.1 Implement `model/entry.rs` and `model/listing.rs` (read a folder into entries with name, kind, size, modified, hidden/system flag; return an error for unreadable folders) and verify unit tests on a temp folder cover files, subfolders, a hidden file and a missing folder
+- [x] 2.2 Implement `model/sort.rs` (folders first; name natural and case-insensitive; type, size, modified; ascending/descending) and verify tests including file1/file2/file10 and ties
+- [x] 2.3 Implement `model/history.rs` (back, forward, up, visiting a new folder clears forward) and verify tests for each scenario in the file-browsing spec's Navigation requirement
+- [x] 2.4 Implement `model/names.rs` (reject `< > : " / \ | ? *`, trailing dot or space, reserved names CON, PRN, AUX, NUL, COM1-9, LPT1-9 with or without extension; next free "New folder (n)") and verify tests for each rule
+- [x] 2.5 Add a test-only benchmark listing a generated 100,000-file temp folder; verify it completes and record the time in the task notes
+  - Measured: 100,000 files listed in 318 ms (debug build, `cargo test -- --ignored --nocapture`); under the 1 s limit.
+- [x] 2.6 Write `docs/learn/02-structs-results-and-tests.md` (structs, enums, `Result` and `?`, ownership of `Vec<Entry>`, `#[test]`) pointing at cairn's model code, and verify the pointers exist
 
 ## 3. Browsing UI
 
