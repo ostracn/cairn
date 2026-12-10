@@ -8,12 +8,13 @@ use crate::shell::fileop::{self, Delete, Ui};
 use crate::shell::menu;
 use crate::shell::open;
 use crate::ui::app::{
-    CancelPrompt, CopySelected, CutSelected, DeletePermanently, DeleteSelected, ExtendDown,
-    ExtendEnd, ExtendHome, ExtendPageDown, ExtendPageUp, ExtendUp, GoUp, MoveDown, MoveEnd,
-    MoveHome, MovePageDown, MovePageUp, MoveUp, NewFolder, OpenSelected, Paste, Properties,
-    RenameSelected, SelectAll, Undo,
+    AddMode, CancelPrompt, ContextMenu, CopySelected, CutSelected, DeletePermanently,
+    DeleteSelected, ExtendDown, ExtendEnd, ExtendFirst, ExtendHome, ExtendLast, ExtendMode,
+    ExtendPageDown, ExtendPageUp, ExtendUp, Find, GoBack, GoForward, GoTo, GoUp, MoveDown, MoveEnd,
+    MoveFirst, MoveHome, MoveLast, MovePageDown, MovePageUp, MoveUp, NewFolder, OpenSelected,
+    Paste, Properties, RenameSelected, SelectAll, SelectOne, ToggleInMode, ToggleSelection, Undo,
 };
-use crate::ui::rows::{FolderRows, PAGE, Step};
+use crate::ui::rows::{FolderRows, Mode, PAGE, Step};
 use crate::ui::tokens;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
@@ -260,6 +261,47 @@ impl Tab {
         });
     }
 
+    /// Runs a change on the rows, then redraws.
+    fn edit_rows(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut FolderRows)) {
+        self.table.update(cx, |table, cx| {
+            change(table.delegate_mut());
+            cx.notify();
+        });
+        cx.notify();
+    }
+
+    /// The one selected folder, if the selection is exactly that.
+    pub fn selected_folder(&self, cx: &gpui_kit::App) -> Option<PathBuf> {
+        match self.selected_entries(cx).as_slice() {
+            [only] if only.is_folder() => Some(self.path_of(&only.name)),
+            _ => None,
+        }
+    }
+
+    #[allow(dead_code)]
+    /// The label for the status bar while a keyboard selection mode is on.
+    pub fn mode_label(&self, cx: &gpui_kit::App) -> Option<&'static str> {
+        self.table.read(cx).delegate().mode_label()
+    }
+
+    /// Ctrl+L: the address box takes the keyboard.
+    pub fn go_to(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let handle = self.address.read(cx).focus_handle(cx);
+        handle.focus(window, cx);
+    }
+
+    /// Ctrl+F: the filter box takes the keyboard.
+    pub fn find(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let handle = self.filter.read(cx).focus_handle(cx);
+        handle.focus(window, cx);
+    }
+
+    /// Shift+F10: the Windows menu for the cursor row, or for the folder with no cursor.
+    pub fn context_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let row = self.table.read(cx).delegate().cursor_row();
+        self.show_menu(row, window, cx);
+    }
+
     pub fn select_all(&mut self, cx: &mut Context<Self>) {
         self.table.update(cx, |table, cx| {
             table.delegate_mut().select_all();
@@ -466,7 +508,9 @@ impl Tab {
 
     /// Escape: closes a question, else stops a running search, else leaves the search results.
     pub fn cancel_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.prompt.is_none()
+        if self.prompt.is_none() && self.table.update(cx, |t, _| t.delegate_mut().end_mode()) {
+            // A selection mode ends first; the next Escape does the rest.
+        } else if self.prompt.is_none()
             && let Some(search) = &self.search
         {
             if search.running {
@@ -803,7 +847,11 @@ impl Render for Tab {
         v_flex()
             .size_full()
             .track_focus(&self.focus)
-            .key_context("Tab")
+            .key_context(if self.table.read(cx).delegate().mode() == Mode::Add {
+                "Tab AddMode"
+            } else {
+                "Tab"
+            })
             .on_action(
                 cx.listener(|tab, _: &OpenSelected, window, cx| tab.open_selected(window, cx)),
             )
@@ -831,6 +879,30 @@ impl Render for Tab {
                 cx.listener(|tab, _: &CancelPrompt, window, cx| tab.cancel_prompt(window, cx)),
             )
             .on_action(cx.listener(|tab, _: &GoUp, window, cx| tab.up(window, cx)))
+            .on_action(cx.listener(|tab, _: &GoBack, window, cx| tab.back(window, cx)))
+            .on_action(cx.listener(|tab, _: &GoForward, window, cx| tab.forward(window, cx)))
+            .on_action(cx.listener(|tab, _: &GoTo, window, cx| tab.go_to(window, cx)))
+            .on_action(cx.listener(|tab, _: &Find, window, cx| tab.find(window, cx)))
+            .on_action(cx.listener(|tab, _: &ContextMenu, window, cx| tab.context_menu(window, cx)))
+            .on_action(
+                cx.listener(|tab, _: &SelectOne, _, cx| tab.edit_rows(cx, |r| r.select_one())),
+            )
+            .on_action(cx.listener(|tab, _: &ToggleSelection, _, cx| {
+                tab.edit_rows(cx, |r| r.toggle_selection())
+            }))
+            .on_action(cx.listener(|tab, _: &ToggleInMode, _, cx| {
+                tab.edit_rows(cx, |r| r.toggle_selection())
+            }))
+            .on_action(cx.listener(|tab, _: &AddMode, _, cx| {
+                tab.edit_rows(cx, |r| r.toggle_mode(Mode::Add))
+            }))
+            .on_action(cx.listener(|tab, _: &ExtendMode, _, cx| {
+                tab.edit_rows(cx, |r| r.toggle_mode(Mode::Extend))
+            }))
+            .on_action(mover::<MoveFirst>(Step::First, false, cx))
+            .on_action(mover::<MoveLast>(Step::Last, false, cx))
+            .on_action(mover::<ExtendFirst>(Step::First, true, cx))
+            .on_action(mover::<ExtendLast>(Step::Last, true, cx))
             .on_action(mover::<MoveUp>(Step::By(-1), false, cx))
             .on_action(mover::<MoveDown>(Step::By(1), false, cx))
             .on_action(mover::<MoveHome>(Step::First, false, cx))
@@ -1000,8 +1072,8 @@ mod tests {
     use crate::model::listing::tests::TempDir;
     use crate::shell::clipboard::Effect;
     use crate::shell::fileop::{Delete, Ui};
-    use gpui_kit::TestAppContext;
     use gpui_kit::test::TestWindowExt as _;
+    use gpui_kit::{Focusable as _, TestAppContext};
     use std::fs;
     use std::path::PathBuf;
 
@@ -1674,5 +1746,167 @@ mod tests {
             tab.read_with(cx, |t, _| t.current().to_path_buf()),
             a.0.join("zsub")
         );
+    }
+
+    fn long_folder<'a>(
+        cx: &'a mut TestAppContext,
+        tag: &str,
+        n: usize,
+    ) -> (
+        TempDir,
+        gpui_kit::Entity<Tab>,
+        &'a mut gpui_kit::VisualTestContext,
+    ) {
+        let a = TempDir::new(&format!("tab-long-{tag}"));
+        for i in 0..n {
+            fs::write(a.0.join(format!("f{i:03}.txt")), b"x").unwrap();
+        }
+        let (tab, cx) = hidden_tab(cx, a.0.clone());
+        cx.update(|window, cx| tab.update(cx, |t, cx| t.focus_list(window, cx)));
+        (a, tab, cx)
+    }
+
+    fn press(cx: &mut gpui_kit::VisualTestContext, key: &str) {
+        cx.update(|window, cx| window.press(key, cx));
+    }
+
+    #[gpui_kit::test]
+    fn ctrl_arrows_jump_to_the_ends_of_a_long_folder(cx: &mut TestAppContext) {
+        let (_a, tab, cx) = long_folder(cx, "jump", 500);
+        press(cx, "down");
+        assert_eq!(names(&tab, cx), ["f000.txt"]);
+        press(cx, "ctrl-down");
+        assert_eq!(names(&tab, cx), ["f499.txt"]);
+        let shown = tab.read_with(cx, |t, cx| t.table.read(cx).visible_range().rows().clone());
+        assert!(shown.contains(&499), "{shown:?}");
+        press(cx, "ctrl-up");
+        assert_eq!(names(&tab, cx), ["f000.txt"]);
+        press(cx, "ctrl-end");
+        assert_eq!(names(&tab, cx), ["f499.txt"]);
+        press(cx, "ctrl-home");
+        for _ in 0..39 {
+            press(cx, "down");
+        }
+        press(cx, "ctrl-shift-up");
+        let got = names(&tab, cx);
+        assert_eq!(
+            (got.len(), got[0].as_str(), got[39].as_str()),
+            (40, "f000.txt", "f039.txt")
+        );
+        press(cx, "ctrl-shift-end");
+        assert_eq!(names(&tab, cx).len(), 461);
+        press(cx, "ctrl-shift-home");
+        assert_eq!(names(&tab, cx).len(), 40);
+    }
+
+    #[gpui_kit::test]
+    fn shift_space_selects_one_and_ctrl_space_toggles(cx: &mut TestAppContext) {
+        let (_a, tab, cx) = long_folder(cx, "one", 6);
+        press(cx, "down");
+        press(cx, "shift-down");
+        press(cx, "shift-down");
+        assert_eq!(names(&tab, cx).len(), 3);
+        press(cx, "shift-space");
+        assert_eq!(names(&tab, cx), ["f002.txt"]);
+        press(cx, "ctrl-space");
+        assert!(names(&tab, cx).is_empty());
+        press(cx, "ctrl-space");
+        assert_eq!(names(&tab, cx), ["f002.txt"]);
+        cx.update(|window, cx| {
+            window.click_with_modifiers(("row", 4usize), gpui_kit::Modifiers::secondary_key(cx), cx)
+        });
+        press(cx, "ctrl-space");
+        assert_eq!(names(&tab, cx), ["f002.txt"], "the clicked row toggled off");
+    }
+
+    #[gpui_kit::test]
+    fn add_mode_and_extend_mode_follow_the_spec(cx: &mut TestAppContext) {
+        let (_a, tab, cx) = long_folder(cx, "modes", 8);
+        let label = |tab: &gpui_kit::Entity<Tab>, cx: &mut gpui_kit::VisualTestContext| {
+            tab.read_with(cx, |t, cx| t.mode_label(cx))
+        };
+        press(cx, "down");
+        press(cx, "shift-f8");
+        assert_eq!(label(&tab, cx), Some("Add to selection"));
+        press(cx, "down");
+        press(cx, "down");
+        assert_eq!(names(&tab, cx), ["f000.txt"]);
+        press(cx, "space");
+        assert_eq!(names(&tab, cx), ["f000.txt", "f002.txt"]);
+        press(cx, "space");
+        assert_eq!(names(&tab, cx), ["f000.txt"]);
+        press(cx, "shift-f8");
+        assert_eq!(label(&tab, cx), None);
+        assert_eq!(names(&tab, cx), ["f000.txt"]);
+        press(cx, "shift-f8");
+        press(cx, "escape");
+        assert_eq!(label(&tab, cx), None);
+        assert_eq!(names(&tab, cx), ["f000.txt"]);
+
+        press(cx, "ctrl-home");
+        press(cx, "f8");
+        assert_eq!(label(&tab, cx), Some("Extend selection"));
+        for _ in 0..3 {
+            press(cx, "down");
+        }
+        assert_eq!(
+            names(&tab, cx),
+            ["f000.txt", "f001.txt", "f002.txt", "f003.txt"]
+        );
+        press(cx, "f8");
+        assert_eq!(label(&tab, cx), None);
+        press(cx, "f8");
+        press(cx, "escape");
+        assert_eq!(label(&tab, cx), None);
+        press(cx, "down");
+        assert_eq!(names(&tab, cx), ["f004.txt"]);
+    }
+
+    #[gpui_kit::test]
+    fn space_still_types_in_the_filter_during_add_mode(cx: &mut TestAppContext) {
+        let (_a, tab, cx) = long_folder(cx, "space", 3);
+        press(cx, "down");
+        press(cx, "shift-f8");
+        cx.update(|window, cx| {
+            tab.update(cx, |t, cx| t.filter.update(cx, |f, cx| f.focus(window, cx)))
+        });
+        cx.update(|window, cx| window.input("a b", cx));
+        let text = tab.read_with(cx, |t, cx| t.filter.read(cx).value().to_string());
+        assert_eq!(text, "a b");
+    }
+
+    #[gpui_kit::test]
+    fn back_forward_go_to_and_find_keys(cx: &mut TestAppContext) {
+        let a = TempDir::new("tab-newkeys");
+        let sub = a.0.join("sub");
+        fs::create_dir(&sub).unwrap();
+        let (tab, cx) = hidden_tab(cx, a.0.clone());
+        cx.update(|window, cx| tab.update(cx, |t, cx| t.open(sub.clone(), window, cx)));
+        cx.run_until_parked();
+        let here = |tab: &gpui_kit::Entity<Tab>, cx: &mut gpui_kit::VisualTestContext| {
+            tab.read_with(cx, |t, _| t.current().to_path_buf())
+        };
+        press(cx, "alt-left");
+        cx.run_until_parked();
+        assert_eq!(here(&tab, cx), a.0);
+        press(cx, "alt-right");
+        cx.run_until_parked();
+        assert_eq!(here(&tab, cx), sub);
+        let focused =
+            |tab: &gpui_kit::Entity<Tab>, cx: &mut gpui_kit::VisualTestContext, address: bool| {
+                cx.update(|window, cx| {
+                    let t = tab.read(cx);
+                    let input = if address { &t.address } else { &t.filter };
+                    input.read(cx).focus_handle(cx).is_focused(window)
+                })
+            };
+        press(cx, "ctrl-l");
+        assert!(focused(&tab, cx, true));
+        cx.update(|window, cx| tab.update(cx, |t, cx| t.focus_list(window, cx)));
+        press(cx, "ctrl-g");
+        assert!(focused(&tab, cx, true));
+        cx.update(|window, cx| tab.update(cx, |t, cx| t.focus_list(window, cx)));
+        press(cx, "ctrl-f");
+        assert!(focused(&tab, cx, false));
     }
 }

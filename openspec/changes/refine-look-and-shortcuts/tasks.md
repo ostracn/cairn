@@ -32,10 +32,10 @@
 
 ## 5. Excel-style selection
 
-- [ ] 5.1 Add `First` and `Last` steps with move and extend commands (Ctrl+Up/Down/Home/End, with Shift to extend); headless tests on a 500-item folder
-- [ ] 5.2 `select_one` (Shift+Space) and `toggle_selection` (Ctrl+Space); headless tests
-- [ ] 5.3 Add-to-selection mode (Shift+F8, Space toggles) and extend mode (F8), ended by the same key or Escape, with the status bar label; headless tests for every scenario in the spec
-- [ ] 5.4 New commands: `open_in_new_tab`, `go_to`, `find`, `context_menu`, `back`, `forward`, `previous_tab`; headless tests where they don't need the Windows shell
+- [x] 5.1 Add `First` and `Last` steps with move and extend commands (Ctrl+Up/Down/Home/End, with Shift to extend); headless tests on a 500-item folder
+- [x] 5.2 `select_one` (Shift+Space) and `toggle_selection` (Ctrl+Space); headless tests
+- [x] 5.3 Add-to-selection mode (Shift+F8, Space toggles) and extend mode (F8), ended by the same key or Escape, with the status bar label; headless tests for every scenario in the spec
+- [x] 5.4 New commands: `open_in_new_tab`, `go_to`, `find`, `context_menu`, `back`, `forward`, `previous_tab`; headless tests where they don't need the Windows shell
 
 ## 6. Shortcut list and lessons
 
