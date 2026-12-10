@@ -15,7 +15,6 @@ Toolchain on the build machine: Rust stable 1.100.1, target x86_64-pc-windows-ms
 
 **Non-Goals:**
 - Beating Windows Explorer benchmarks in this change. `std::fs::read_dir` is the listing engine; faster kernel calls come later only if measured to be needed.
-- Custom theming. gpui-kit's default theme, light/dark following Windows.
 
 ## Decisions
 
@@ -57,6 +56,12 @@ Folder reads and searches run on a background executor (`cx.background_spawn`) a
 
 ### Undo
 `IFileOperation` can record undo data (`FOFX_ADDUNDORECORD`), which puts cairn's operation on Windows' shared undo stack. Ctrl+Z asks Windows to undo the last operation. If testing shows Windows' undo stack cannot be reached from a third-party app, fall back to cairn keeping its own record of its last operation and reversing it with another `IFileOperation` (rename back, move back, restore from Recycle Bin is excluded). This is the one uncertain area; task 5.4 settles it first.
+
+### Look: Windows 11 style
+cairn replaces Explorer, so it follows Windows: light or dark from the Windows app mode setting, the user's Windows accent colour for selection and focus, the Segoe UI Variable font, Mica window background where gpui-pre supports it, Lucide icons from gpui-kit for toolbar, sidebar, folders, files and drives, and gpui-kit's own TitleBar, Sidebar and tab components instead of plain buttons. Decided by the lead after the owner called the first build ugly and did not pick between Windows 11 and dark-modern; it is a theme, so it can be swapped.
+
+### Context menu route
+The menu comes from the parent folder's IShellFolder::GetUIObjectOf (items) or CreateViewObject (background), not SHCreateDefaultContextMenu: same menu, fewer moving parts. Submenus such as Send to need IContextMenu2::HandleMenuMsg, so the cairn window is subclassed only while the menu is open.
 
 ### Search does not follow links
 Recursive search skips any directory entry with the reparse-point attribute (symlinks and junctions). This prevents loops and keeps it from wandering onto other drives.

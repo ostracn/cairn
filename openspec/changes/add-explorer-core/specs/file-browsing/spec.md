@@ -70,3 +70,17 @@ The system SHALL reload the open folder when the user presses F5 or chooses Refr
 #### Scenario: Refresh after outside change
 - **WHEN** another program creates a file in the open folder and the user presses F5
 - **THEN** the new file appears in the listing
+
+### Requirement: Keyboard navigation
+The system SHALL let the user move through the listing with the keyboard: Up/Down, Home/End and PageUp/PageDown move the selection, Shift with those keys extends it, Enter opens and Backspace goes up one level.
+
+#### Scenario: Arrow keys
+- **WHEN** the listing has focus with the first item selected and the user presses Down twice
+- **THEN** the third item is selected
+
+### Requirement: Follows Windows appearance
+The system SHALL use light or dark colours to match the Windows app mode setting and SHALL use the Windows accent colour for selection.
+
+#### Scenario: Dark mode
+- **WHEN** Windows is set to dark app mode and cairn starts
+- **THEN** cairn shows dark colours
