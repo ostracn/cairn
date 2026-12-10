@@ -23,8 +23,8 @@
 - [ ] 3.2 Add sortable column headers wired to `model/sort.rs`; verify clicking each header sorts and a second click reverses
 - [ ] 3.3 Add the sidebar with drives (`shell/places.rs`) and known folders; verify each item opens the right folder
 - [ ] 3.4 Add typed-path navigation with an error for missing or unreadable paths, Show hidden items toggle, and F5 refresh; verify each against its spec scenario by hand and with a gpui-kit headless UI test for typed path
-- [ ] 3.5 Add tabs (Ctrl+T new, Ctrl+W close, Ctrl+Tab switch), each with its own history; verify the Independent tabs scenario with a headless UI test
-- [ ] 3.6 Write `docs/learn/03-gpui-views-and-state.md` (entities, views, `cx.notify()`, background tasks, closures and `move`) pointing at cairn's UI code, and verify the pointers exist
+- [x] 3.5 Add tabs (Ctrl+T new, Ctrl+W close, Ctrl+Tab switch), each with its own history; verify the Independent tabs scenario with a headless UI test
+- [x] 3.6 Write `docs/learn/03-gpui-views-and-state.md` (entities, views, `cx.notify()`, background tasks, closures and `move`) pointing at cairn's UI code, and verify the pointers exist
 
 ## 4. Opening and selection
 

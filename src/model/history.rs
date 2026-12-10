@@ -23,6 +23,19 @@ impl History {
         !self.forward.is_empty()
     }
 
+    // Targets are peeked so the UI can load a folder first and move only if it opens.
+    pub fn back_target(&self) -> Option<&Path> {
+        self.back.last().map(PathBuf::as_path)
+    }
+
+    pub fn forward_target(&self) -> Option<&Path> {
+        self.forward.last().map(PathBuf::as_path)
+    }
+
+    pub fn up_target(&self) -> Option<&Path> {
+        self.current.parent()
+    }
+
     /// Opening a new folder drops the forward list, like a browser.
     pub fn visit(&mut self, path: PathBuf) {
         let old = std::mem::replace(&mut self.current, path);
@@ -84,6 +97,18 @@ mod tests {
         h.visit(p("C:\\c"));
         assert!(!h.can_forward());
         assert_eq!(h.back(), Some(Path::new("C:\\a")));
+    }
+
+    #[test]
+    fn targets_match_moves_without_moving() {
+        let mut h = History::new(p("C:\\a\\b"));
+        assert_eq!(h.up_target(), Some(Path::new("C:\\a")));
+        assert_eq!(h.back_target(), None);
+        h.visit(p("C:\\c"));
+        assert_eq!(h.back_target(), Some(Path::new("C:\\a\\b")));
+        assert_eq!(h.current(), Path::new("C:\\c"));
+        h.back();
+        assert_eq!(h.forward_target(), Some(Path::new("C:\\c")));
     }
 
     #[test]

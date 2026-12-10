@@ -1,20 +1,13 @@
 use gpui_kit::*;
 
-// Nothing in the UI calls the model until group 3.
-#[allow(dead_code)]
 mod model;
-
-struct Empty;
-
-impl Render for Empty {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-    }
-}
+mod shell;
+mod ui;
 
 fn main() {
-    gpui_kit::application().run(|cx| {
+    gpui_kit::application().with_assets(gpui_kit::assets::Assets).run(|cx| {
         gpui_kit::init(cx);
+        ui::app::bind_keys(cx);
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions {
                 title: Some("cairn".into()),
@@ -22,6 +15,7 @@ fn main() {
             }),
             ..Default::default()
         };
-        gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| Empty)).detach_and_log_err(cx);
+        gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| ui::app::Explorer::new(window, cx)))
+            .detach_and_log_err(cx);
     });
 }
