@@ -551,7 +551,7 @@ impl TableDelegate for FolderRows {
 
 #[cfg(test)]
 mod tests {
-    use super::{FolderRows, cell_text, kind_icons, role_of, size_text, type_text};
+    use super::{FolderRows, cell_text, kind_icons, name_width, role_of, size_text, type_text};
     use crate::model::entry::{Entry, Kind};
     use crate::model::sort::SortKey;
     use crate::ui::tokens::{self, IconRole};
