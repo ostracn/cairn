@@ -1,4 +1,4 @@
-use crate::shell::appearance::{self, Appearance};
+use crate::shell::appearance::{self, Appearance, Backdrop};
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::*;
 
@@ -12,13 +12,21 @@ fn rgb_alpha((r, g, b): (u8, u8, u8), alpha: f32) -> Hsla {
 
 /// Follows the Windows light or dark setting and accent colour. The window, title bar, sidebar and
 /// tab strip are left see-through so the Mica backdrop shows; only the file list gets a layer.
-pub fn apply(cx: &mut App) {
+pub fn apply(cx: &mut App, backdrop: Backdrop) {
     let Appearance { dark, accent } = appearance::read();
     Theme::change(if dark { ThemeMode::Dark } else { ThemeMode::Light }, None, cx);
     let font_installed = cx.text_system().all_font_names().iter().any(|name| name == FONT);
     Theme::update(cx, |theme| {
-        let clear = rgb_alpha((0, 0, 0), 0.);
-        let (layer, hover) = if dark { (rgb_alpha((0x20, 0x20, 0x20), 0.75), rgb_alpha((255, 255, 255), 0.07)) } else { (rgb_alpha((255, 255, 255), 0.65), rgb_alpha((0, 0, 0), 0.05)) };
+        let base = if dark { (0x20, 0x20, 0x20) } else { (255, 255, 255) };
+        // Plain see-through has no blur, so chrome gets its own tint; solid is fully opaque.
+        let (chrome_alpha, layer_alpha) = match backdrop {
+            Backdrop::Plain => (0.82, 0.90),
+            Backdrop::Solid => (1., 1.),
+            _ => (0., if dark { 0.75 } else { 0.65 }),
+        };
+        let clear = rgb_alpha(base, chrome_alpha);
+        let layer = rgb_alpha(base, layer_alpha);
+        let hover = if dark { rgb_alpha((255, 255, 255), 0.07) } else { rgb_alpha((0, 0, 0), 0.05) };
         let selected = rgb_alpha(accent, if dark { 0.40 } else { 0.28 });
         theme.background = clear;
         theme.title_bar = clear;
@@ -78,7 +86,7 @@ mod tests {
     fn the_backdrop_shows_through_and_the_list_has_a_layer(cx: &mut TestAppContext) {
         cx.update(|cx| {
             gpui_kit::init(cx);
-            apply(cx);
+            apply(cx, crate::shell::appearance::Backdrop::Dwm);
             let theme = cx.theme();
             assert_eq!(theme.is_dark(), appearance::read().dark);
             assert_eq!(theme.title_bar.a, 0.);
