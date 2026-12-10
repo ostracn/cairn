@@ -6,7 +6,9 @@ use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
     RegisterClipboardFormatW, SetClipboardData,
 };
-use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock};
+use windows::Win32::System::Memory::{
+    GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
+};
 use windows::Win32::System::Ole::CF_HDROP;
 use windows::core::{Error, Result, w};
 
@@ -35,15 +37,27 @@ fn encode(paths: &[PathBuf]) -> Vec<u8> {
 }
 
 fn decode(bytes: &[u8]) -> Vec<PathBuf> {
-    let Some(start) = bytes.get(0..4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize) else {
+    let Some(start) = bytes
+        .get(0..4)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
+    else {
         return Vec::new();
     };
     let wide = bytes.get(16..20).is_some_and(|b| b != [0, 0, 0, 0]);
     if !wide || start > bytes.len() {
         return Vec::new();
     }
-    let units: Vec<u16> = bytes[start..].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
-    units.split(|u| *u == 0).take_while(|s| !s.is_empty()).map(|s| PathBuf::from(OsString::from_wide(s))).collect()
+    let units: Vec<u16> = bytes[start..]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
+        .collect();
+    units
+        .split(|u| *u == 0)
+        .take_while(|s| !s.is_empty())
+        .map(|s| PathBuf::from(OsString::from_wide(s)))
+        .collect()
 }
 
 fn effect_format() -> u32 {
@@ -124,12 +138,16 @@ pub fn clear() -> Result<()> {
 
 /// The files on the clipboard and whether they were copied or cut. Empty when there are none.
 pub fn read() -> (Vec<PathBuf>, Effect) {
-    let Ok(_open) = Open::new() else { return (Vec::new(), Effect::Copy) };
+    let Ok(_open) = Open::new() else {
+        return (Vec::new(), Effect::Copy);
+    };
     // SAFETY: the clipboard is open.
     if unsafe { IsClipboardFormatAvailable(u32::from(CF_HDROP.0)) }.is_err() {
         return (Vec::new(), Effect::Copy);
     }
-    let paths = get(u32::from(CF_HDROP.0)).map(|b| decode(&b)).unwrap_or_default();
+    let paths = get(u32::from(CF_HDROP.0))
+        .map(|b| decode(&b))
+        .unwrap_or_default();
     // Bit 2 is "move"; a missing format means a plain copy.
     let moved = get(effect_format()).is_some_and(|b| b.first().is_some_and(|v| v & 2 != 0));
     (paths, if moved { Effect::Move } else { Effect::Copy })
@@ -140,7 +158,10 @@ mod tests {
     use super::*;
 
     fn sample() -> Vec<PathBuf> {
-        vec![PathBuf::from("C:\\temp\\a.txt"), PathBuf::from("D:\\dossier \u{e9}t\u{e9}\\b c.txt")]
+        vec![
+            PathBuf::from("C:\\temp\\a.txt"),
+            PathBuf::from("D:\\dossier \u{e9}t\u{e9}\\b c.txt"),
+        ]
     }
 
     #[test]
@@ -164,6 +185,9 @@ mod tests {
         write(&sample(), Effect::Copy).unwrap();
         assert_eq!(read(), (sample(), Effect::Copy));
         clear().unwrap();
-        assert!(read().0.is_empty(), "a cut that was pasted must not paste again");
+        assert!(
+            read().0.is_empty(),
+            "a cut that was pasted must not paste again"
+        );
     }
 }

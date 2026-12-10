@@ -5,7 +5,9 @@ use gpui_kit::*;
 const FONT: &str = "Segoe UI Variable Text";
 
 fn rgb_alpha((r, g, b): (u8, u8, u8), alpha: f32) -> Hsla {
-    let mut color = Hsla::from(rgba(u32::from(r) << 24 | u32::from(g) << 16 | u32::from(b) << 8 | 0xFF));
+    let mut color = Hsla::from(rgba(
+        u32::from(r) << 24 | u32::from(g) << 16 | u32::from(b) << 8 | 0xFF,
+    ));
     color.a = alpha;
     color
 }
@@ -14,19 +16,39 @@ fn rgb_alpha((r, g, b): (u8, u8, u8), alpha: f32) -> Hsla {
 /// tab strip are left see-through so the Mica backdrop shows; only the file list gets a layer.
 pub fn apply(cx: &mut App, backdrop: Backdrop) {
     let Appearance { dark, accent } = appearance::read();
-    Theme::change(if dark { ThemeMode::Dark } else { ThemeMode::Light }, None, cx);
-    let font_installed = cx.text_system().all_font_names().iter().any(|name| name == FONT);
+    Theme::change(
+        if dark {
+            ThemeMode::Dark
+        } else {
+            ThemeMode::Light
+        },
+        None,
+        cx,
+    );
+    let font_installed = cx
+        .text_system()
+        .all_font_names()
+        .iter()
+        .any(|name| name == FONT);
     Theme::update(cx, |theme| {
-        let base = if dark { (0x20, 0x20, 0x20) } else { (255, 255, 255) };
+        let base = if dark {
+            (0x20, 0x20, 0x20)
+        } else {
+            (255, 255, 255)
+        };
         // Plain see-through has no blur, so chrome gets its own tint; solid is fully opaque.
         let (chrome_alpha, layer_alpha) = match backdrop {
-            Backdrop::Plain => (0.82, 0.90),
+            Backdrop::Plain => (0.86, 0.94),
             Backdrop::Solid => (1., 1.),
             _ => (0., if dark { 0.75 } else { 0.65 }),
         };
         let clear = rgb_alpha(base, chrome_alpha);
         let layer = rgb_alpha(base, layer_alpha);
-        let hover = if dark { rgb_alpha((255, 255, 255), 0.07) } else { rgb_alpha((0, 0, 0), 0.05) };
+        let hover = if dark {
+            rgb_alpha((255, 255, 255), 0.07)
+        } else {
+            rgb_alpha((0, 0, 0), 0.05)
+        };
         let selected = rgb_alpha(accent, if dark { 0.40 } else { 0.28 });
         theme.background = clear;
         theme.title_bar = clear;
@@ -60,19 +82,29 @@ pub fn apply(cx: &mut App, backdrop: Backdrop) {
 mod tests {
     use super::apply;
     use crate::shell::appearance;
-    use gpui_kit::TestAppContext;
     use gpui_kit::Hsla;
     use gpui_kit::Rgba;
+    use gpui_kit::TestAppContext;
     use gpui_kit::component::ActiveTheme as _;
 
     fn luminance(c: [f32; 3]) -> f32 {
-        let lin = |v: f32| if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+        let lin = |v: f32| {
+            if v <= 0.03928 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
         0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
     }
 
     fn over(top: Hsla, under: [f32; 3]) -> [f32; 3] {
         let t = Rgba::from(top);
-        [t.r * t.a + under[0] * (1. - t.a), t.g * t.a + under[1] * (1. - t.a), t.b * t.a + under[2] * (1. - t.a)]
+        [
+            t.r * t.a + under[0] * (1. - t.a),
+            t.g * t.a + under[1] * (1. - t.a),
+            t.b * t.a + under[2] * (1. - t.a),
+        ]
     }
 
     fn contrast(text: Hsla, layer: Hsla, backdrop: f32) -> f32 {
@@ -90,7 +122,10 @@ mod tests {
             let theme = cx.theme();
             assert_eq!(theme.is_dark(), appearance::read().dark);
             assert_eq!(theme.title_bar.a, 0.);
-            assert_eq!(theme.tokens.sidebar.color.a, 0., "the sidebar token follows the colour");
+            assert_eq!(
+                theme.tokens.sidebar.color.a, 0.,
+                "the sidebar token follows the colour"
+            );
             assert!(theme.table.a > 0. && theme.table.a < 1.);
             assert!(theme.popover.a > 0.9, "popups must stay readable");
             assert_eq!(theme.table_head, theme.table);

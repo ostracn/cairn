@@ -22,7 +22,11 @@ pub fn sort_entries(entries: &mut [Entry], key: SortKey, ascending: bool) {
             let by_key = if ascending { by_key } else { by_key.reverse() };
             // Ties fall back to name, in the chosen direction for the Name key only.
             let by_name = natural_cmp(&a.name, &b.name);
-            let by_name = if key == SortKey::Name && !ascending { by_name.reverse() } else { by_name };
+            let by_name = if key == SortKey::Name && !ascending {
+                by_name.reverse()
+            } else {
+                by_name
+            };
             by_key.then(by_name)
         })
     });

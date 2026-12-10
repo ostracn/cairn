@@ -2,11 +2,14 @@ use crate::model::entry::Entry;
 use crate::model::sort::{SortKey, sort_entries};
 use chrono::{DateTime, Local};
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, table::{Column, TableDelegate, TableEvent, TableState}};
-use std::collections::HashSet;
-use std::path::Path;
+use gpui_kit::component::{
+    ActiveTheme as _, Icon, Sizable as _, h_flex,
+    table::{Column, TableDelegate, TableEvent, TableState},
+};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use std::collections::HashSet;
+use std::path::Path;
 
 const COLUMNS: [(SortKey, &str, f32); 5] = [
     (SortKey::Name, "Name", 320.),
@@ -53,7 +56,19 @@ pub const PAGE: isize = 15;
 
 impl FolderRows {
     pub fn new() -> FolderRows {
-        FolderRows { all: Vec::new(), shown: Vec::new(), key: SortKey::Name, ascending: true, show_hidden: false, filter: String::new(), searching: false, results: Vec::new(), selected: HashSet::new(), anchor: None, cursor: None }
+        FolderRows {
+            all: Vec::new(),
+            shown: Vec::new(),
+            key: SortKey::Name,
+            ascending: true,
+            show_hidden: false,
+            filter: String::new(),
+            searching: false,
+            results: Vec::new(),
+            selected: HashSet::new(),
+            anchor: None,
+            cursor: None,
+        }
     }
 
     pub fn set_entries(&mut self, entries: Vec<Entry>) {
@@ -92,7 +107,11 @@ impl FolderRows {
 
     /// A new column sorts ascending; the same column again reverses.
     pub fn click_header(&mut self, key: SortKey) {
-        self.ascending = if key == self.key { !self.ascending } else { true };
+        self.ascending = if key == self.key {
+            !self.ascending
+        } else {
+            true
+        };
         self.key = key;
         self.rebuild();
     }
@@ -113,7 +132,12 @@ impl FolderRows {
 
     /// Select exactly these names (those still in the folder), e.g. a folder that was just made.
     pub fn select_names(&mut self, names: &[String]) {
-        self.selected = self.shown.iter().filter(|e| names.contains(&e.name)).map(|e| e.name.clone()).collect();
+        self.selected = self
+            .shown
+            .iter()
+            .filter(|e| names.contains(&e.name))
+            .map(|e| e.name.clone())
+            .collect();
         self.anchor = names.first().cloned();
     }
 
@@ -124,20 +148,31 @@ impl FolderRows {
 
     /// The selected entries in the order the table shows them.
     pub fn selected_entries(&self) -> Vec<Entry> {
-        self.shown.iter().filter(|e| self.selected.contains(&e.name)).cloned().collect()
+        self.shown
+            .iter()
+            .filter(|e| self.selected.contains(&e.name))
+            .cloned()
+            .collect()
     }
 
     /// Plain click selects one row, Ctrl toggles it, Shift selects from the anchor row to it.
     pub fn click_row(&mut self, row: usize, ctrl: bool, shift: bool) {
-        let Some(name) = self.shown.get(row).map(|e| e.name.clone()) else { return };
+        let Some(name) = self.shown.get(row).map(|e| e.name.clone()) else {
+            return;
+        };
         self.cursor = Some(name.clone());
         if shift {
-            let from = self.anchor.as_ref().and_then(|a| self.shown.iter().position(|e| &e.name == a)).unwrap_or(row);
+            let from = self
+                .anchor
+                .as_ref()
+                .and_then(|a| self.shown.iter().position(|e| &e.name == a))
+                .unwrap_or(row);
             let (low, high) = (from.min(row), from.max(row));
             if !ctrl {
                 self.selected.clear();
             }
-            self.selected.extend(self.shown[low..=high].iter().map(|e| e.name.clone()));
+            self.selected
+                .extend(self.shown[low..=high].iter().map(|e| e.name.clone()));
             return;
         }
         if ctrl {
@@ -153,11 +188,20 @@ impl FolderRows {
     /// Moves the cursor row and selects it (Shift: extends the selection). Returns the row to scroll to.
     pub fn move_cursor(&mut self, step: Step, extend: bool) -> Option<usize> {
         let last = self.shown.len().checked_sub(1)?;
-        let current = [&self.cursor, &self.anchor].into_iter().flatten().find_map(|n| self.shown.iter().position(|e| &e.name == n));
+        let current = [&self.cursor, &self.anchor]
+            .into_iter()
+            .flatten()
+            .find_map(|n| self.shown.iter().position(|e| &e.name == n));
         let row = match (step, current) {
             (Step::First, _) => 0,
             (Step::Last, _) => last,
-            (Step::By(d), None) => if d > 0 { 0 } else { last },
+            (Step::By(d), None) => {
+                if d > 0 {
+                    0
+                } else {
+                    last
+                }
+            }
             (Step::By(d), Some(at)) => at.saturating_add_signed(d).min(last),
         };
         self.click_row(row, false, extend);
@@ -170,7 +214,11 @@ impl FolderRows {
     }
 
     fn rebuild(&mut self) {
-        let source = if self.searching { &self.results } else { &self.all };
+        let source = if self.searching {
+            &self.results
+        } else {
+            &self.all
+        };
         self.shown = source
             .iter()
             .filter(|e| self.show_hidden || !e.hidden)
@@ -199,7 +247,11 @@ fn size_text(e: &Entry) -> String {
     let mut value = e.size as f64;
     for unit in ["bytes", "KB", "MB", "GB"] {
         if value < 1024.0 {
-            return if unit == "bytes" { format!("{} bytes", e.size) } else { format!("{value:.1} {unit}") };
+            return if unit == "bytes" {
+                format!("{} bytes", e.size)
+            } else {
+                format!("{value:.1} {unit}")
+            };
         }
         value /= 1024.0;
     }
@@ -208,7 +260,9 @@ fn size_text(e: &Entry) -> String {
 
 fn modified_text(e: &Entry) -> String {
     match e.modified {
-        Some(t) => DateTime::<Local>::from(t).format("%Y-%m-%d %H:%M").to_string(),
+        Some(t) => DateTime::<Local>::from(t)
+            .format("%Y-%m-%d %H:%M")
+            .to_string(),
         None => String::new(),
     }
 }
@@ -217,8 +271,12 @@ fn modified_text(e: &Entry) -> String {
 fn cell_text(e: &Entry, col: usize, searching: bool) -> String {
     let path = Path::new(&e.name);
     match col {
-        0 if searching => path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
-        4 => path.parent().map_or_else(String::new, |p| p.display().to_string()),
+        0 if searching => path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+        4 => path
+            .parent()
+            .map_or_else(String::new, |p| p.display().to_string()),
         0 => e.name.clone(),
         1 => type_text(e),
         2 => size_text(e),
@@ -228,7 +286,11 @@ fn cell_text(e: &Entry, col: usize, searching: bool) -> String {
 
 impl TableDelegate for FolderRows {
     fn columns_count(&self, _: &App) -> usize {
-        if self.searching { COLUMNS.len() } else { COLUMNS.len() - 1 }
+        if self.searching {
+            COLUMNS.len()
+        } else {
+            COLUMNS.len() - 1
+        }
     }
 
     fn rows_count(&self, _: &App) -> usize {
@@ -238,11 +300,20 @@ impl TableDelegate for FolderRows {
     fn column(&self, col: usize, _: &App) -> Column {
         let (_, name, width) = COLUMNS[col];
         let column = Column::new(name, name).width(px(width)).movable(false);
-        if col == 2 { column.text_right() } else { column }
+        if col == 2 {
+            column.text_right()
+        } else {
+            column
+        }
     }
 
     // The table's own sort icon cycles through an unsorted state, so cairn draws its own arrow.
-    fn render_th(&mut self, col: usize, _: &mut Window, cx: &mut Context<TableState<Self>>) -> impl IntoElement {
+    fn render_th(
+        &mut self,
+        col: usize,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
         let (key, name, _) = COLUMNS[col];
         let arrow = match (col < 4 && key == self.key, self.ascending) {
             (false, _) => "",
@@ -261,30 +332,57 @@ impl TableDelegate for FolderRows {
             })
     }
 
-    fn render_tr(&mut self, row: usize, _: &mut Window, cx: &mut Context<TableState<Self>>) -> Stateful<Div> {
-        let selected = self.shown.get(row).is_some_and(|e| self.selected.contains(&e.name));
+    fn render_tr(
+        &mut self,
+        row: usize,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> Stateful<Div> {
+        let selected = self
+            .shown
+            .get(row)
+            .is_some_and(|e| self.selected.contains(&e.name));
         // The table puts the hover colour (table_hover in the theme) on every row itself.
         div()
             .id(("row", row))
-            .when(selected, |d| d.bg(cx.theme().list_active))            .on_click(cx.listener(move |table, e: &ClickEvent, _, cx| {
+            .when(selected, |d| d.bg(cx.theme().list_active))
+            .on_click(cx.listener(move |table, e: &ClickEvent, _, cx| {
                 if e.click_count() == 2 {
                     cx.emit(TableEvent::DoubleClickedRow(row));
                 } else {
                     let m = e.modifiers();
-                    table.delegate_mut().click_row(row, m.secondary(cx), m.shift);
+                    table
+                        .delegate_mut()
+                        .click_row(row, m.secondary(cx), m.shift);
                 }
                 cx.notify();
             }))
     }
 
-    fn render_td(&mut self, row: usize, col: usize, _: &mut Window, _: &mut Context<TableState<Self>>) -> impl IntoElement {
+    fn render_td(
+        &mut self,
+        row: usize,
+        col: usize,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
         let entry = &self.shown[row];
         let text = cell_text(entry, col, self.searching);
         if col != 0 {
             return div().child(text);
         }
-        let (icon, color) = if entry.is_folder() { (IconName::Folder, FOLDER_COLOR) } else { (IconName::File, FILE_COLOR) };
-        div().child(h_flex().gap_2().items_center().child(Icon::new(icon).small().text_color(rgb(color))).child(text))
+        let (icon, color) = if entry.is_folder() {
+            (IconName::Folder, FOLDER_COLOR)
+        } else {
+            (IconName::File, FILE_COLOR)
+        };
+        div().child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .child(Icon::new(icon).small().text_color(rgb(color)))
+                .child(text),
+        )
     }
 
     fn cell_label(&self, row: usize, col: usize, _: &App) -> Option<SharedString> {
@@ -299,7 +397,13 @@ mod tests {
     use crate::model::sort::SortKey;
 
     fn entry(name: &str, kind: Kind, size: u64, hidden: bool) -> Entry {
-        Entry { name: name.into(), kind, size, modified: None, hidden }
+        Entry {
+            name: name.into(),
+            kind,
+            size,
+            modified: None,
+            hidden,
+        }
     }
 
     fn rows() -> FolderRows {
@@ -336,7 +440,12 @@ mod tests {
     #[test]
     fn plain_ctrl_and_shift_clicks_select() {
         let mut r = rows();
-        let names = |r: &FolderRows| r.selected_entries().into_iter().map(|e| e.name).collect::<Vec<_>>();
+        let names = |r: &FolderRows| {
+            r.selected_entries()
+                .into_iter()
+                .map(|e| e.name)
+                .collect::<Vec<_>>()
+        };
         r.click_row(1, false, false);
         assert_eq!(names(&r), ["file2"]);
         r.click_row(2, true, false);
@@ -358,8 +467,17 @@ mod tests {
     fn arrow_keys_move_the_cursor_and_shift_extends() {
         use super::Step;
         let mut r = rows();
-        let names = |r: &FolderRows| r.selected_entries().into_iter().map(|e| e.name).collect::<Vec<_>>();
-        assert_eq!(r.move_cursor(Step::By(1), false), Some(0), "Down with nothing selected starts at the top");
+        let names = |r: &FolderRows| {
+            r.selected_entries()
+                .into_iter()
+                .map(|e| e.name)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            r.move_cursor(Step::By(1), false),
+            Some(0),
+            "Down with nothing selected starts at the top"
+        );
         assert_eq!(names(&r), ["dir"]);
         r.move_cursor(Step::By(1), false);
         r.move_cursor(Step::By(5), false);
@@ -371,11 +489,19 @@ mod tests {
         r.move_cursor(Step::By(1), true);
         assert_eq!(names(&r), ["dir", "file2", "file10"]);
         r.move_cursor(Step::By(-1), true);
-        assert_eq!(names(&r), ["dir", "file2"], "Shift keeps the anchor and shrinks back");
+        assert_eq!(
+            names(&r),
+            ["dir", "file2"],
+            "Shift keeps the anchor and shrinks back"
+        );
         r.move_cursor(Step::Last, false);
         assert_eq!(names(&r), ["file10"]);
         r.clear_selection();
-        assert_eq!(r.move_cursor(Step::By(-1), false), Some(2), "Up with nothing selected starts at the bottom");
+        assert_eq!(
+            r.move_cursor(Step::By(-1), false),
+            Some(2),
+            "Up with nothing selected starts at the bottom"
+        );
         let mut empty = FolderRows::new();
         assert_eq!(empty.move_cursor(Step::First, false), None);
     }
@@ -410,12 +536,19 @@ mod tests {
         assert!(r.names().is_empty());
         r.add_results(vec![entry("a\\b\\notes.md", Kind::File, 1, false)]);
         r.add_results(vec![entry("c.txt", Kind::File, 1, false)]);
-        assert_eq!(r.names(), ["a\\b\\notes.md", "c.txt"], "the folder filter does not apply to results");
+        assert_eq!(
+            r.names(),
+            ["a\\b\\notes.md", "c.txt"],
+            "the folder filter does not apply to results"
+        );
         assert_eq!(cell_text(&r.shown[0], 0, true), "notes.md");
         assert_eq!(cell_text(&r.shown[0], 4, true), "a\\b");
         assert_eq!(cell_text(&r.shown[1], 4, true), "");
         r.end_search();
-        assert!(r.names().is_empty(), "the filter applies to the folder again");
+        assert!(
+            r.names().is_empty(),
+            "the filter applies to the folder again"
+        );
         r.set_filter("");
         assert_eq!(r.names(), ["dir", "file2", "file10"]);
     }

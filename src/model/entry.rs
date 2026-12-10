@@ -37,7 +37,13 @@ mod tests {
     use super::*;
 
     fn file(name: &str) -> Entry {
-        Entry { name: name.into(), kind: Kind::File, size: 0, modified: None, hidden: false }
+        Entry {
+            name: name.into(),
+            kind: Kind::File,
+            size: 0,
+            modified: None,
+            hidden: false,
+        }
     }
 
     #[test]

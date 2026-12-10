@@ -1,5 +1,5 @@
-use crate::model::history::History;
 use crate::model::entry::Entry;
+use crate::model::history::History;
 use crate::model::listing::read_folder;
 use crate::model::names::{next_new_folder_name, validate};
 use crate::model::search::{Found, search};
@@ -8,14 +8,17 @@ use crate::shell::fileop::{self, Delete, Ui};
 use crate::shell::menu;
 use crate::shell::open;
 use crate::ui::app::{
-    CancelPrompt, CopySelected, CutSelected, DeletePermanently, DeleteSelected, ExtendDown, ExtendEnd, ExtendHome,
-    ExtendPageDown, ExtendPageUp, ExtendUp, GoUp, MoveDown, MoveEnd, MoveHome, MovePageDown, MovePageUp, MoveUp,
-    NewFolder, OpenSelected, Paste, Properties, RenameSelected, SelectAll, Undo,
+    CancelPrompt, CopySelected, CutSelected, DeletePermanently, DeleteSelected, ExtendDown,
+    ExtendEnd, ExtendHome, ExtendPageDown, ExtendPageUp, ExtendUp, GoUp, MoveDown, MoveEnd,
+    MoveHome, MovePageDown, MovePageUp, MoveUp, NewFolder, OpenSelected, Paste, Properties,
+    RenameSelected, SelectAll, Undo,
 };
 use crate::ui::rows::{FolderRows, PAGE, Step};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, button::{Button, ButtonVariants as _}, h_flex,
+    ActiveTheme as _, Disableable as _,
+    button::{Button, ButtonVariants as _},
+    h_flex,
     input::{Input, InputEvent, InputState},
     switch::Switch,
     table::{DataTable, TableEvent, TableState},
@@ -64,7 +67,11 @@ enum Nav {
 
 /// A question shown above the table that must be answered before anything else happens.
 enum Prompt {
-    Rename { old: String, input: Entity<InputState>, _enter: Subscription },
+    Rename {
+        old: String,
+        input: Entity<InputState>,
+        _enter: Subscription,
+    },
     ConfirmDelete(Vec<Entry>),
 }
 
@@ -96,32 +103,46 @@ impl Tab {
     pub fn new(start: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Tab {
         let address = cx.new(|cx| InputState::new(window, cx));
         let table = cx.new(|cx| {
-            TableState::new(FolderRows::new(), window, cx).sortable(false).col_selectable(false).row_selectable(false)
+            TableState::new(FolderRows::new(), window, cx)
+                .sortable(false)
+                .col_selectable(false)
+                .row_selectable(false)
         });
-        let row_events = cx.subscribe_in(&table, window, |tab, _, event: &TableEvent, window, cx| {
-            match event {
+        let row_events = cx.subscribe_in(
+            &table,
+            window,
+            |tab, _, event: &TableEvent, window, cx| match event {
                 TableEvent::DoubleClickedRow(row) => tab.open_row(*row, window, cx),
                 TableEvent::RightClickedRow(row) => tab.show_menu(*row, window, cx),
                 _ => {}
-            }
-        });
-        let enter = cx.subscribe_in(&address, window, |tab, _, event: &InputEvent, window, cx| {
-            if matches!(event, InputEvent::PressEnter { .. }) {
-                tab.go_typed(window, cx);
-            }
-        });
-        let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter, Enter searches subfolders"));
-        let filter_events = cx.subscribe_in(&filter, window, |tab, filter, event: &InputEvent, window, cx| match event {
-            InputEvent::Change => {
-                let text = filter.read(cx).value();
-                tab.table.update(cx, |table, cx| {
-                    table.delegate_mut().set_filter(&text);
-                    table.refresh(cx);
-                });
-            }
-            InputEvent::PressEnter { .. } => tab.start_search(window, cx),
-            _ => {}
-        });
+            },
+        );
+        let enter = cx.subscribe_in(
+            &address,
+            window,
+            |tab, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    tab.go_typed(window, cx);
+                }
+            },
+        );
+        let filter = cx
+            .new(|cx| InputState::new(window, cx).placeholder("Filter, Enter searches subfolders"));
+        let filter_events = cx.subscribe_in(
+            &filter,
+            window,
+            |tab, filter, event: &InputEvent, window, cx| match event {
+                InputEvent::Change => {
+                    let text = filter.read(cx).value();
+                    tab.table.update(cx, |table, cx| {
+                        table.delegate_mut().set_filter(&text);
+                        table.refresh(cx);
+                    });
+                }
+                InputEvent::PressEnter { .. } => tab.start_search(window, cx),
+                _ => {}
+            },
+        );
         let mut tab = Tab {
             history: History::new(start.clone()),
             address,
@@ -196,7 +217,12 @@ impl Tab {
     }
 
     pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.load(self.history.current().to_path_buf(), Nav::Refresh, window, cx);
+        self.load(
+            self.history.current().to_path_buf(),
+            Nav::Refresh,
+            window,
+            cx,
+        );
     }
 
     pub fn toggle_hidden(&mut self, cx: &mut Context<Self>) {
@@ -217,7 +243,9 @@ impl Tab {
     /// Arrow, Home, End and Page keys: move the cursor row (Shift: extend the selection) and keep it in view.
     pub fn move_selection(&mut self, step: Step, extend: bool, cx: &mut Context<Self>) {
         self.table.update(cx, |table, cx| {
-            let Some(row) = table.delegate_mut().move_cursor(step, extend) else { return };
+            let Some(row) = table.delegate_mut().move_cursor(step, extend) else {
+                return;
+            };
             let visible = table.visible_range().rows().clone();
             if row < visible.start {
                 table.scroll_to_row(row, cx);
@@ -250,7 +278,9 @@ impl Tab {
     }
 
     fn open_entries(&mut self, entries: Vec<Entry>, window: &mut Window, cx: &mut Context<Self>) {
-        if let [only] = entries.as_slice() && only.is_folder() {
+        if let [only] = entries.as_slice()
+            && only.is_folder()
+        {
             self.open(self.history.current().join(&only.name), window, cx);
             return;
         }
@@ -265,7 +295,11 @@ impl Tab {
 
     /// Alt+Enter: the Windows Properties window for the selected item, or for this folder.
     pub fn properties(&mut self, cx: &mut Context<Self>) {
-        let target = self.selected_paths(cx).into_iter().next().unwrap_or_else(|| self.history.current().to_path_buf());
+        let target = self
+            .selected_paths(cx)
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| self.history.current().to_path_buf());
         if let Err(e) = open::properties(&target) {
             self.notice = Some(format!("Cannot show properties: {}", e.message()));
             cx.notify();
@@ -278,7 +312,10 @@ impl Tab {
         if let Some(row) = row {
             let entry = self.table.read(cx).delegate().entry(row).cloned();
             if let Some(entry) = entry
-                && !self.selected_entries(cx).iter().any(|e| e.name == entry.name)
+                && !self
+                    .selected_entries(cx)
+                    .iter()
+                    .any(|e| e.name == entry.name)
             {
                 self.table.update(cx, |table, cx| {
                     table.delegate_mut().click_row(row, false, false);
@@ -286,13 +323,25 @@ impl Tab {
                 });
             }
         }
-        let items = if row.is_some() { self.selected_paths(cx) } else { Vec::new() };
-        let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) else { return };
+        let items = if row.is_some() {
+            self.selected_paths(cx)
+        } else {
+            Vec::new()
+        };
+        let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) else {
+            return;
+        };
         let hwnd = HWND(handle.hwnd.get() as *mut _);
         let folder = self.history.current().to_path_buf();
         // The menu runs its own message loop, so it must start after this mouse event is finished.
         cx.defer_in(window, move |tab, window, cx| {
-            match menu::show(hwnd, &menu::Target { folder: &folder, items: &items }) {
+            match menu::show(
+                hwnd,
+                &menu::Target {
+                    folder: &folder,
+                    items: &items,
+                },
+            ) {
                 // A command may have changed the folder, so read it again.
                 Ok(true) => tab.refresh(window, cx),
                 Ok(false) => {}
@@ -342,7 +391,14 @@ impl Tab {
         let name = next_new_folder_name(&existing);
         let result = fileop::new_folder(self.history.current(), &name, self.ui);
         let made = result.is_ok();
-        self.finish_op("Cannot create a folder", result, |_| None, vec![name.clone()], window, cx);
+        self.finish_op(
+            "Cannot create a folder",
+            result,
+            |_| None,
+            vec![name.clone()],
+            window,
+            cx,
+        );
         if made {
             self.start_rename_of(name, window, cx);
         }
@@ -366,12 +422,18 @@ impl Tab {
                 tab.commit_rename(window, cx);
             }
         });
-        self.prompt = Some(Prompt::Rename { old, input, _enter: enter });
+        self.prompt = Some(Prompt::Rename {
+            old,
+            input,
+            _enter: enter,
+        });
         cx.notify();
     }
 
     pub fn commit_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Prompt::Rename { old, input, .. }) = &self.prompt else { return };
+        let Some(Prompt::Rename { old, input, .. }) = &self.prompt else {
+            return;
+        };
         let (old, new) = (old.clone(), input.read(cx).value().to_string());
         if new == old {
             self.close_prompt(window, cx);
@@ -381,7 +443,14 @@ impl Tab {
         } else {
             self.close_prompt(window, cx);
             let result = fileop::rename(&self.path_of(&old), &new, self.ui);
-            self.finish_op(&format!("Cannot rename {old}"), result, Some, vec![new], window, cx);
+            self.finish_op(
+                &format!("Cannot rename {old}"),
+                result,
+                Some,
+                vec![new],
+                window,
+                cx,
+            );
         }
         cx.notify();
     }
@@ -437,19 +506,32 @@ impl Tab {
                     }
                 }
                 let finished = done.is_some();
-                if this.update(cx, |tab, cx| tab.take_results(hits, done, cx)).is_err() || finished {
+                if this
+                    .update(cx, |tab, cx| tab.take_results(hits, done, cx))
+                    .is_err()
+                    || finished
+                {
                     break;
                 }
             }
             walk.await;
         });
         // Replacing the old search drops it, which cancels its walk.
-        self.search = Some(Search { query, cancel, running: true, found: 0, skipped: 0, _pull: pull });
+        self.search = Some(Search {
+            query,
+            cancel,
+            running: true,
+            found: 0,
+            skipped: 0,
+            _pull: pull,
+        });
         cx.notify();
     }
 
     fn take_results(&mut self, hits: Vec<Entry>, done: Option<usize>, cx: &mut Context<Self>) {
-        let Some(search) = &mut self.search else { return };
+        let Some(search) = &mut self.search else {
+            return;
+        };
         search.found += hits.len();
         if let Some(skipped) = done {
             search.running = false;
@@ -477,13 +559,21 @@ impl Tab {
             n => format!(", {n} folders could not be read"),
         };
         if search.running {
-            format!("Searching for \"{}\": {} found so far", search.query, search.found)
+            format!(
+                "Searching for \"{}\": {} found so far",
+                search.query, search.found
+            )
         } else {
             format!("{} for \"{}\"{skipped}", search.found, search.query)
         }
     }
 
-    pub fn delete_selected(&mut self, permanent: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn delete_selected(
+        &mut self,
+        permanent: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let entries = self.selected_entries(cx);
         if entries.is_empty() {
             return;
@@ -496,7 +586,13 @@ impl Tab {
         }
     }
 
-    fn delete_entries(&mut self, entries: &[Entry], how: Delete, window: &mut Window, cx: &mut Context<Self>) {
+    fn delete_entries(
+        &mut self,
+        entries: &[Entry],
+        how: Delete,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let paths: Vec<PathBuf> = entries.iter().map(|e| self.path_of(&e.name)).collect();
         let result = fileop::delete(&paths, how, self.ui);
         self.finish_op("Cannot delete", result, |_| None, Vec::new(), window, cx);
@@ -511,7 +607,10 @@ impl Tab {
     }
 
     fn selected_paths(&self, cx: &gpui_kit::App) -> Vec<PathBuf> {
-        self.selected_entries(cx).iter().map(|e| self.path_of(&e.name)).collect()
+        self.selected_entries(cx)
+            .iter()
+            .map(|e| self.path_of(&e.name))
+            .collect()
     }
 
     pub fn copy_selected(&mut self, effect: Effect, cx: &mut Context<Self>) {
@@ -519,7 +618,9 @@ impl Tab {
         if paths.is_empty() {
             return;
         }
-        self.notice = clipboard::write(&paths, effect).err().map(|e| format!("Cannot use the clipboard: {}", e.message()));
+        self.notice = clipboard::write(&paths, effect)
+            .err()
+            .map(|e| format!("Cannot use the clipboard: {}", e.message()));
         cx.notify();
     }
 
@@ -532,12 +633,21 @@ impl Tab {
     }
 
     /// Returns whether the paste worked, so a failed cut keeps its clipboard.
-    fn paste_items(&mut self, items: &[PathBuf], effect: Effect, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    fn paste_items(
+        &mut self,
+        items: &[PathBuf],
+        effect: Effect,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if items.is_empty() {
             return false;
         }
         let dest = self.history.current().to_path_buf();
-        let names: Vec<String> = items.iter().filter_map(|p| Some(p.file_name()?.to_string_lossy().into_owned())).collect();
+        let names: Vec<String> = items
+            .iter()
+            .filter_map(|p| Some(p.file_name()?.to_string_lossy().into_owned()))
+            .collect();
         let (what, result) = match effect {
             Effect::Copy => ("Cannot copy", fileop::copy(items, &dest, self.ui)),
             Effect::Move => ("Cannot move", fileop::move_to(items, &dest, self.ui)),
@@ -548,7 +658,9 @@ impl Tab {
     }
 
     pub fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(record) = self.last_undo.take() else { return };
+        let Some(record) = self.last_undo.take() else {
+            return;
+        };
         let result = fileop::undo(&record, self.undo_delete, self.ui);
         self.finish_op("Cannot undo", result, |_| None, Vec::new(), window, cx);
     }
@@ -563,7 +675,10 @@ impl Tab {
         let path = target.clone();
         self.load_task = cx.spawn_in(window, async move |this, cx| {
             let result = cx.background_spawn(async move { read_folder(&path) }).await;
-            this.update_in(cx, |tab, window, cx| tab.finish(target, nav, result, window, cx)).ok();
+            this.update_in(cx, |tab, window, cx| {
+                tab.finish(target, nav, result, window, cx)
+            })
+            .ok();
         });
     }
 
@@ -589,7 +704,8 @@ impl Tab {
                 // Any finished read ends a search: its results belong to the folder it started in.
                 self.search = None;
                 if !matches!(nav, Nav::Refresh) {
-                    self.filter.update(cx, |input, cx| input.set_value("", window, cx));
+                    self.filter
+                        .update(cx, |input, cx| input.set_value("", window, cx));
                     // A refresh keeps focus where it is, e.g. in a rename box that just opened.
                     self.focus.focus(window, cx);
                 }
@@ -609,7 +725,8 @@ impl Tab {
                     table.refresh(cx);
                 });
                 let text = target.display().to_string();
-                self.address.update(cx, |input, cx| input.set_value(text, window, cx));
+                self.address
+                    .update(cx, |input, cx| input.set_value(text, window, cx));
             }
         }
         cx.notify();
@@ -617,11 +734,21 @@ impl Tab {
 
     #[cfg(test)]
     pub fn shown_names(&self, cx: &gpui_kit::App) -> Vec<String> {
-        self.table.read(cx).delegate().names().into_iter().map(String::from).collect()
+        self.table
+            .read(cx)
+            .delegate()
+            .names()
+            .into_iter()
+            .map(String::from)
+            .collect()
     }
 }
 
-fn mover<A: Action>(step: Step, extend: bool, cx: &mut Context<Tab>) -> impl Fn(&A, &mut Window, &mut App) + 'static {
+fn mover<A: Action>(
+    step: Step,
+    extend: bool,
+    cx: &mut Context<Tab>,
+) -> impl Fn(&A, &mut Window, &mut App) + 'static {
     cx.listener(move |tab, _: &A, _, cx| tab.move_selection(step, extend, cx))
 }
 
@@ -632,18 +759,32 @@ impl Render for Tab {
             .size_full()
             .track_focus(&self.focus)
             .key_context("Tab")
-            .on_action(cx.listener(|tab, _: &OpenSelected, window, cx| tab.open_selected(window, cx)))
+            .on_action(
+                cx.listener(|tab, _: &OpenSelected, window, cx| tab.open_selected(window, cx)),
+            )
             .on_action(cx.listener(|tab, _: &SelectAll, _, cx| tab.select_all(cx)))
             .on_action(cx.listener(|tab, _: &NewFolder, window, cx| tab.new_folder(window, cx)))
-            .on_action(cx.listener(|tab, _: &RenameSelected, window, cx| tab.rename_selected(window, cx)))
-            .on_action(cx.listener(|tab, _: &DeleteSelected, window, cx| tab.delete_selected(false, window, cx)))
-            .on_action(cx.listener(|tab, _: &DeletePermanently, window, cx| tab.delete_selected(true, window, cx)))
-            .on_action(cx.listener(|tab, _: &CopySelected, _, cx| tab.copy_selected(Effect::Copy, cx)))
-            .on_action(cx.listener(|tab, _: &CutSelected, _, cx| tab.copy_selected(Effect::Move, cx)))
+            .on_action(
+                cx.listener(|tab, _: &RenameSelected, window, cx| tab.rename_selected(window, cx)),
+            )
+            .on_action(cx.listener(|tab, _: &DeleteSelected, window, cx| {
+                tab.delete_selected(false, window, cx)
+            }))
+            .on_action(cx.listener(|tab, _: &DeletePermanently, window, cx| {
+                tab.delete_selected(true, window, cx)
+            }))
+            .on_action(
+                cx.listener(|tab, _: &CopySelected, _, cx| tab.copy_selected(Effect::Copy, cx)),
+            )
+            .on_action(
+                cx.listener(|tab, _: &CutSelected, _, cx| tab.copy_selected(Effect::Move, cx)),
+            )
             .on_action(cx.listener(|tab, _: &Paste, window, cx| tab.paste(window, cx)))
             .on_action(cx.listener(|tab, _: &Properties, _, cx| tab.properties(cx)))
             .on_action(cx.listener(|tab, _: &Undo, window, cx| tab.undo(window, cx)))
-            .on_action(cx.listener(|tab, _: &CancelPrompt, window, cx| tab.cancel_prompt(window, cx)))
+            .on_action(
+                cx.listener(|tab, _: &CancelPrompt, window, cx| tab.cancel_prompt(window, cx)),
+            )
             .on_action(cx.listener(|tab, _: &GoUp, window, cx| tab.up(window, cx)))
             .on_action(mover::<MoveUp>(Step::By(-1), false, cx))
             .on_action(mover::<MoveDown>(Step::By(1), false, cx))
@@ -701,7 +842,9 @@ impl Render for Tab {
                             Switch::new("hidden")
                                 .label("Show hidden items")
                                 .checked(self.show_hidden)
-                                .on_click(cx.listener(|tab, _: &bool, _, cx| tab.toggle_hidden(cx))),
+                                .on_click(
+                                    cx.listener(|tab, _: &bool, _, cx| tab.toggle_hidden(cx)),
+                                ),
                         ),
                     ),
             )
@@ -714,37 +857,73 @@ impl Render for Tab {
                     .child(
                         Button::new("search-stop")
                             .ghost()
-                            .label(if search.running { "Stop" } else { "Close results" })
-                            .on_click(cx.listener(|tab, _, window, cx| tab.cancel_prompt(window, cx))),
+                            .label(if search.running {
+                                "Stop"
+                            } else {
+                                "Close results"
+                            })
+                            .on_click(
+                                cx.listener(|tab, _, window, cx| tab.cancel_prompt(window, cx)),
+                            ),
                     )
             }))
             .children(self.error.iter().chain(self.notice.iter()).map(|message| {
-                div().px_2().pb_1().text_color(cx.theme().danger).child(message.clone())
+                div()
+                    .px_2()
+                    .pb_1()
+                    .text_color(cx.theme().danger)
+                    .child(message.clone())
             }))
-            .children(self.prompt.as_ref().map(|prompt| match prompt {
-                Prompt::Rename { input, .. } => h_flex()
-                    .gap_2()
-                    .px_2()
-                    .pb_1()
-                    .child("Rename to")
-                    .child(div().flex_1().child(Input::new(input)))
-                    .child(Button::new("rename-ok").label("Rename").on_click(cx.listener(|tab, _, window, cx| tab.commit_rename(window, cx))))
-                    .child(Button::new("rename-cancel").ghost().label("Cancel").on_click(cx.listener(|tab, _, window, cx| tab.cancel_prompt(window, cx))))
-                    .into_any_element(),
-                Prompt::ConfirmDelete(entries) => h_flex()
-                    .gap_2()
-                    .px_2()
-                    .pb_1()
-                    .child(format!("Delete {} item(s) permanently? This cannot be undone.", entries.len()))
-                    .child(Button::new("delete-ok").label("Delete").on_click(cx.listener(|tab, _, window, cx| tab.confirm_delete(window, cx))))
-                    .child(Button::new("delete-cancel").ghost().label("Cancel").on_click(cx.listener(|tab, _, window, cx| tab.cancel_prompt(window, cx))))
-                    .into_any_element(),
+            .children(self.prompt.as_ref().map(|prompt| {
+                match prompt {
+                    Prompt::Rename { input, .. } => h_flex()
+                        .gap_2()
+                        .px_2()
+                        .pb_1()
+                        .child("Rename to")
+                        .child(div().flex_1().child(Input::new(input)))
+                        .child(Button::new("rename-ok").label("Rename").on_click(
+                            cx.listener(|tab, _, window, cx| tab.commit_rename(window, cx)),
+                        ))
+                        .child(
+                            Button::new("rename-cancel")
+                                .ghost()
+                                .label("Cancel")
+                                .on_click(
+                                    cx.listener(|tab, _, window, cx| tab.cancel_prompt(window, cx)),
+                                ),
+                        )
+                        .into_any_element(),
+                    Prompt::ConfirmDelete(entries) => h_flex()
+                        .gap_2()
+                        .px_2()
+                        .pb_1()
+                        .child(format!(
+                            "Delete {} item(s) permanently? This cannot be undone.",
+                            entries.len()
+                        ))
+                        .child(Button::new("delete-ok").label("Delete").on_click(
+                            cx.listener(|tab, _, window, cx| tab.confirm_delete(window, cx)),
+                        ))
+                        .child(
+                            Button::new("delete-cancel")
+                                .ghost()
+                                .label("Cancel")
+                                .on_click(
+                                    cx.listener(|tab, _, window, cx| tab.cancel_prompt(window, cx)),
+                                ),
+                        )
+                        .into_any_element(),
+                }
             }))
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
-                    .on_mouse_down(MouseButton::Left, cx.listener(|tab, _, window, cx| tab.focus.focus(window, cx)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|tab, _, window, cx| tab.focus.focus(window, cx)),
+                    )
                     .child(DataTable::new(&self.table)),
             )
     }
@@ -756,10 +935,10 @@ mod tests {
     use crate::model::listing::tests::TempDir;
     use crate::shell::clipboard::Effect;
     use crate::shell::fileop::{Delete, Ui};
-    use std::path::PathBuf;
     use gpui_kit::TestAppContext;
     use gpui_kit::test::TestWindowExt as _;
     use std::fs;
+    use std::path::PathBuf;
 
     fn setup(cx: &mut TestAppContext) {
         cx.update(|cx| {
@@ -787,7 +966,8 @@ mod tests {
         let typed = b.0.display().to_string();
         cx.update(|window, cx| {
             tab.update(cx, |t, cx| {
-                t.address.update(cx, |input, cx| input.set_value(typed, window, cx));
+                t.address
+                    .update(cx, |input, cx| input.set_value(typed, window, cx));
                 t.go_typed(window, cx);
             });
         });
@@ -811,7 +991,8 @@ mod tests {
         let typed = a.0.join("nope").display().to_string();
         cx.update(|window, cx| {
             tab.update(cx, |t, cx| {
-                t.address.update(cx, |input, cx| input.set_value(typed, window, cx));
+                t.address
+                    .update(cx, |input, cx| input.set_value(typed, window, cx));
                 t.go_typed(window, cx);
             });
         });
@@ -855,7 +1036,9 @@ mod tests {
     }
 
     fn names(tab: &gpui_kit::Entity<Tab>, cx: &mut gpui_kit::VisualTestContext) -> Vec<String> {
-        tab.read_with(cx, |t, cx| t.selected_entries(cx).into_iter().map(|e| e.name).collect())
+        tab.read_with(cx, |t, cx| {
+            t.selected_entries(cx).into_iter().map(|e| e.name).collect()
+        })
     }
 
     #[gpui_kit::test]
@@ -877,7 +1060,9 @@ mod tests {
         cx.update(|window, cx| window.click_with_modifiers(("row", 1usize), ctrl, cx));
         assert_eq!(names(&tab, cx), ["d.txt"]);
         cx.update(|window, cx| window.click(("row", 0usize), cx));
-        cx.update(|window, cx| window.click_with_modifiers(("row", 2usize), gpui_kit::Modifiers::shift(), cx));
+        cx.update(|window, cx| {
+            window.click_with_modifiers(("row", 2usize), gpui_kit::Modifiers::shift(), cx)
+        });
         assert_eq!(names(&tab, cx), ["a.txt", "b.txt", "c.txt"]);
         cx.update(|window, cx| window.press("ctrl-a", cx));
         assert_eq!(names(&tab, cx).len(), 4);
@@ -904,14 +1089,22 @@ mod tests {
         cx.update(|window, cx| window.press("shift-down", cx));
         assert_eq!(names(&tab, cx), ["b.txt", "c.txt"]);
         cx.update(|window, cx| window.press("up", cx));
-        assert_eq!(names(&tab, cx), ["b.txt"], "Up moves from the extended end and drops the range");
+        assert_eq!(
+            names(&tab, cx),
+            ["b.txt"],
+            "Up moves from the extended end and drops the range"
+        );
         cx.update(|window, cx| window.press("end", cx));
         assert_eq!(names(&tab, cx), ["d.txt"]);
         cx.update(|window, cx| window.press("shift-home", cx));
         assert_eq!(names(&tab, cx), ["a.txt", "b.txt", "c.txt", "d.txt"]);
         cx.update(|window, cx| window.press("home", cx));
         cx.update(|window, cx| window.press("pagedown", cx));
-        assert_eq!(names(&tab, cx), ["d.txt"], "a page past the end stops at the last row");
+        assert_eq!(
+            names(&tab, cx),
+            ["d.txt"],
+            "a page past the end stops at the last row"
+        );
         cx.update(|window, cx| window.press("pageup", cx));
         assert_eq!(names(&tab, cx), ["a.txt"]);
 
@@ -949,7 +1142,8 @@ mod tests {
     #[gpui_kit::test]
     fn system32_lists_without_blocking(cx: &mut TestAppContext) {
         setup(cx);
-        let (tab, cx) = cx.add_window_view(|window, cx| Tab::new("C:\\Windows\\System32".into(), window, cx));
+        let (tab, cx) =
+            cx.add_window_view(|window, cx| Tab::new("C:\\Windows\\System32".into(), window, cx));
         cx.run_until_parked();
         let names = tab.read_with(cx, |t, cx| t.shown_names(cx));
         assert!(names.len() > 1000);
@@ -961,7 +1155,11 @@ mod tests {
         setup(cx);
         let a = TempDir::new("tab-hidden");
         fs::write(a.0.join("secret.txt"), b"x").unwrap();
-        let status = std::process::Command::new("attrib").arg("+h").arg(a.0.join("secret.txt")).status().unwrap();
+        let status = std::process::Command::new("attrib")
+            .arg("+h")
+            .arg(a.0.join("secret.txt"))
+            .status()
+            .unwrap();
         assert!(status.success());
         let start = a.0.clone();
         let (tab, cx) = cx.add_window_view(|window, cx| Tab::new(start, window, cx));
@@ -970,7 +1168,10 @@ mod tests {
         tab.update(cx, |t, cx| t.toggle_hidden(cx));
         assert_eq!(tab.read_with(cx, |t, cx| t.shown_names(cx)), ["secret.txt"]);
     }
-    fn hidden_tab(cx: &mut TestAppContext, start: PathBuf) -> (gpui_kit::Entity<Tab>, &mut gpui_kit::VisualTestContext) {
+    fn hidden_tab(
+        cx: &mut TestAppContext,
+        start: PathBuf,
+    ) -> (gpui_kit::Entity<Tab>, &mut gpui_kit::VisualTestContext) {
         setup(cx);
         let (tab, cx) = cx.add_window_view(|window, cx| Tab::new(start, window, cx));
         tab.update(cx, |t, _| {
@@ -1022,7 +1223,10 @@ mod tests {
         for bad in ["a:b", "CON", "", "x."] {
             type_name(&tab, bad, cx);
             assert!(a.0.join("a.txt").exists(), "{bad}");
-            assert!(tab.read_with(cx, |t, _| t.notice().is_some() && t.prompt.is_some()), "{bad}");
+            assert!(
+                tab.read_with(cx, |t, _| t.notice().is_some() && t.prompt.is_some()),
+                "{bad}"
+            );
         }
         type_name(&tab, "b.txt", cx);
         assert!(!a.0.join("a.txt").exists() && a.0.join("b.txt").exists());
@@ -1061,7 +1265,10 @@ mod tests {
         cx.update(|window, cx| window.click_with_modifiers(("row", 2usize), ctrl, cx));
 
         cx.update(|window, cx| window.press("shift-delete", cx));
-        assert!(a.0.join("a.txt").exists(), "nothing is deleted before the user confirms");
+        assert!(
+            a.0.join("a.txt").exists(),
+            "nothing is deleted before the user confirms"
+        );
         cx.update(|window, cx| window.press("escape", cx));
         assert!(tab.read_with(cx, |t, _| t.prompt.is_none()));
         assert!(a.0.join("a.txt").exists());
@@ -1069,7 +1276,11 @@ mod tests {
         cx.update(|window, cx| window.press("shift-delete", cx));
         cx.update(|window, cx| tab.update(cx, |t, cx| t.confirm_delete(window, cx)));
         cx.run_until_parked();
-        assert!(!a.0.join("a.txt").exists() && !a.0.join("c.txt").exists() && a.0.join("b.txt").exists());
+        assert!(
+            !a.0.join("a.txt").exists()
+                && !a.0.join("c.txt").exists()
+                && a.0.join("b.txt").exists()
+        );
         assert_eq!(tab.read_with(cx, |t, cx| t.shown_names(cx)), ["b.txt"]);
     }
 
@@ -1087,7 +1298,9 @@ mod tests {
         let one = vec![from.join("one.txt")];
         let two = vec![from.join("two.txt")];
 
-        cx.update(|window, cx| tab.update(cx, |t, cx| t.paste_items(&one, Effect::Copy, window, cx)));
+        cx.update(|window, cx| {
+            tab.update(cx, |t, cx| t.paste_items(&one, Effect::Copy, window, cx))
+        });
         cx.run_until_parked();
         assert!(from.join("one.txt").exists() && to.join("one.txt").exists());
         assert_eq!(names(&tab, cx), ["one.txt"]);
@@ -1095,7 +1308,9 @@ mod tests {
         cx.run_until_parked();
         assert!(from.join("one.txt").exists() && !to.join("one.txt").exists());
 
-        cx.update(|window, cx| tab.update(cx, |t, cx| t.paste_items(&two, Effect::Move, window, cx)));
+        cx.update(|window, cx| {
+            tab.update(cx, |t, cx| t.paste_items(&two, Effect::Move, window, cx))
+        });
         cx.run_until_parked();
         assert!(!from.join("two.txt").exists() && to.join("two.txt").exists());
         cx.update(|window, cx| window.press("ctrl-z", cx));
@@ -1114,17 +1329,27 @@ mod tests {
         fs::write(to.join("a.txt"), b"old").unwrap();
         let (tab, cx) = hidden_tab(cx, to.clone());
         let items = vec![from.join("a.txt")];
-        cx.update(|window, cx| tab.update(cx, |t, cx| t.paste_items(&items, Effect::Copy, window, cx)));
+        cx.update(|window, cx| {
+            tab.update(cx, |t, cx| t.paste_items(&items, Effect::Copy, window, cx))
+        });
         cx.run_until_parked();
         assert_eq!(fs::read_to_string(to.join("a.txt")).unwrap(), "old");
         cx.update(|window, cx| window.press("ctrl-z", cx));
         cx.run_until_parked();
-        assert_eq!(fs::read_to_string(to.join("a.txt")).unwrap(), "old", "undo must not delete a file cairn did not create");
+        assert_eq!(
+            fs::read_to_string(to.join("a.txt")).unwrap(),
+            "old",
+            "undo must not delete a file cairn did not create"
+        );
     }
 
     fn type_filter(tab: &gpui_kit::Entity<Tab>, text: &str, cx: &mut gpui_kit::VisualTestContext) {
         let text = text.to_string();
-        cx.update(|window, cx| tab.update(cx, |t, cx| t.filter.update(cx, |i, cx| i.replace_all(text, window, cx))));
+        cx.update(|window, cx| {
+            tab.update(cx, |t, cx| {
+                t.filter.update(cx, |i, cx| i.replace_all(text, window, cx))
+            })
+        });
         cx.run_until_parked();
     }
 
@@ -1141,8 +1366,13 @@ mod tests {
         cx.update(|window, cx| tab.update(cx, |t, cx| t.start_search(window, cx)));
     }
 
-    fn summary(tab: &gpui_kit::Entity<Tab>, cx: &mut gpui_kit::VisualTestContext) -> Option<(bool, usize, usize)> {
-        tab.read_with(cx, |t, _| t.search.as_ref().map(|s| (s.running, s.found, s.skipped)))
+    fn summary(
+        tab: &gpui_kit::Entity<Tab>,
+        cx: &mut gpui_kit::VisualTestContext,
+    ) -> Option<(bool, usize, usize)> {
+        tab.read_with(cx, |t, _| {
+            t.search.as_ref().map(|s| (s.running, s.found, s.skipped))
+        })
     }
 
     #[gpui_kit::test]
@@ -1151,11 +1381,20 @@ mod tests {
         fs::write(a.0.join("report.docx"), b"x").unwrap();
         fs::write(a.0.join("photo.jpg"), b"x").unwrap();
         let (tab, cx) = hidden_tab(cx, a.0.clone());
-        assert_eq!(sorted(tab.read_with(cx, |t, cx| t.shown_names(cx))), ["photo.jpg", "report.docx"]);
+        assert_eq!(
+            sorted(tab.read_with(cx, |t, cx| t.shown_names(cx))),
+            ["photo.jpg", "report.docx"]
+        );
         type_filter(&tab, "REP", cx);
-        assert_eq!(tab.read_with(cx, |t, cx| t.shown_names(cx)), ["report.docx"]);
+        assert_eq!(
+            tab.read_with(cx, |t, cx| t.shown_names(cx)),
+            ["report.docx"]
+        );
         type_filter(&tab, "", cx);
-        assert_eq!(sorted(tab.read_with(cx, |t, cx| t.shown_names(cx))), ["photo.jpg", "report.docx"]);
+        assert_eq!(
+            sorted(tab.read_with(cx, |t, cx| t.shown_names(cx))),
+            ["photo.jpg", "report.docx"]
+        );
     }
 
     #[gpui_kit::test]
@@ -1172,29 +1411,45 @@ mod tests {
         cx.update(|window, cx| tab.update(cx, |t, cx| t.open(a.0.join("sub"), window, cx)));
         cx.run_until_parked();
         assert_eq!(tab.read_with(cx, |t, cx| t.shown_names(cx)), ["x.txt"]);
-        assert_eq!(tab.read_with(cx, |t, cx| t.filter.read(cx).value().to_string()), "");
+        assert_eq!(
+            tab.read_with(cx, |t, cx| t.filter.read(cx).value().to_string()),
+            ""
+        );
     }
 
     #[gpui_kit::test]
     fn search_streams_nested_results_and_opens_one(cx: &mut TestAppContext) {
         let a = TempDir::new("tab-search");
         fs::create_dir_all(a.0.join("one").join("two").join("three")).unwrap();
-        fs::write(a.0.join("one").join("two").join("three").join("notes.md"), b"x").unwrap();
+        fs::write(
+            a.0.join("one").join("two").join("three").join("notes.md"),
+            b"x",
+        )
+        .unwrap();
         fs::write(a.0.join("other.txt"), b"x").unwrap();
         let (tab, cx) = hidden_tab(cx, a.0.clone());
         start_search(&tab, "notes", cx);
         assert_eq!(summary(&tab, cx), Some((true, 0, 0)));
         pump_search(cx);
         assert_eq!(summary(&tab, cx), Some((false, 1, 0)));
-        assert_eq!(tab.read_with(cx, |t, cx| t.shown_names(cx)), ["one\\two\\three\\notes.md"]);
+        assert_eq!(
+            tab.read_with(cx, |t, cx| t.shown_names(cx)),
+            ["one\\two\\three\\notes.md"]
+        );
 
         // A folder result opens in this tab, like one from a listing.
         start_search(&tab, "three", cx);
         pump_search(cx);
         cx.update(|window, cx| tab.update(cx, |t, cx| t.open_row(0, window, cx)));
         cx.run_until_parked();
-        assert_eq!(tab.read_with(cx, |t, _| t.current().to_path_buf()), a.0.join("one").join("two").join("three"));
-        assert!(tab.read_with(cx, |t, _| t.search.is_none()), "leaving the folder ends the search");
+        assert_eq!(
+            tab.read_with(cx, |t, _| t.current().to_path_buf()),
+            a.0.join("one").join("two").join("three")
+        );
+        assert!(
+            tab.read_with(cx, |t, _| t.search.is_none()),
+            "leaving the folder ends the search"
+        );
         assert_eq!(tab.read_with(cx, |t, cx| t.shown_names(cx)), ["notes.md"]);
     }
 
@@ -1224,10 +1479,17 @@ mod tests {
         cx.update(|window, cx| window.press("escape", cx));
         pump_search(cx);
         let (running, found, _) = summary(&tab, cx).unwrap();
-        assert!(!running && found < 50, "stopped before the walk read anything");
+        assert!(
+            !running && found < 50,
+            "stopped before the walk read anything"
+        );
         cx.update(|window, cx| window.press("escape", cx));
         assert!(summary(&tab, cx).is_none());
-        assert_eq!(tab.read_with(cx, |t, cx| t.shown_names(cx)).len(), 50, "the folder listing is back, still narrowed by the filter");
+        assert_eq!(
+            tab.read_with(cx, |t, cx| t.shown_names(cx)).len(),
+            50,
+            "the folder listing is back, still narrowed by the filter"
+        );
     }
 
     #[gpui_kit::test]
@@ -1245,7 +1507,11 @@ mod tests {
         let a = TempDir::new("tab-locked");
         let file = a.0.join("busy.txt");
         fs::write(&file, b"x").unwrap();
-        let _held = fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
+        let _held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&file)
+            .unwrap();
         let (tab, cx) = hidden_tab(cx, a.0.clone());
         cx.update(|window, cx| window.click(("row", 0usize), cx));
         cx.update(|window, cx| window.press("shift-delete", cx));

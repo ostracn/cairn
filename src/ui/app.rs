@@ -2,7 +2,9 @@ use crate::shell::places::{self, Place};
 use crate::ui::tab::Tab;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, Sizable as _, TitleBar, button::{Button, ButtonVariants as _}, h_flex,
+    ActiveTheme as _, Icon, Sizable as _, TitleBar,
+    button::{Button, ButtonVariants as _},
+    h_flex,
     sidebar::{Sidebar, SidebarGroup, SidebarMenu, SidebarMenuItem},
     tab::{Tab as TabItem, TabBar},
     v_flex,
@@ -14,10 +16,35 @@ use std::path::{Path, PathBuf};
 actions!(
     cairn,
     [
-        NewTab, CloseTab, NextTab, Refresh, OpenSelected, SelectAll, NewFolder, RenameSelected, DeleteSelected,
-        DeletePermanently, CopySelected, CutSelected, Paste, Undo, CancelPrompt, Properties, GoUp,
-        MoveUp, MoveDown, MoveHome, MoveEnd, MovePageUp, MovePageDown,
-        ExtendUp, ExtendDown, ExtendHome, ExtendEnd, ExtendPageUp, ExtendPageDown
+        NewTab,
+        CloseTab,
+        NextTab,
+        Refresh,
+        OpenSelected,
+        SelectAll,
+        NewFolder,
+        RenameSelected,
+        DeleteSelected,
+        DeletePermanently,
+        CopySelected,
+        CutSelected,
+        Paste,
+        Undo,
+        CancelPrompt,
+        Properties,
+        GoUp,
+        MoveUp,
+        MoveDown,
+        MoveHome,
+        MoveEnd,
+        MovePageUp,
+        MovePageDown,
+        ExtendUp,
+        ExtendDown,
+        ExtendHome,
+        ExtendEnd,
+        ExtendPageUp,
+        ExtendPageDown
     ]
 );
 
@@ -63,6 +90,8 @@ pub struct Explorer {
     known: Vec<Place>,
     drives: Vec<Place>,
     focus: FocusHandle,
+    // Settings problems shown above the list until dismissed.
+    problems: Vec<String>,
 }
 
 impl Explorer {
@@ -75,9 +104,19 @@ impl Explorer {
             known: places::known_folders(),
             drives: places::drives(),
             focus,
+            problems: Vec::new(),
         };
         explorer.new_tab(window, cx);
         explorer
+    }
+
+    pub fn set_problems(&mut self, problems: Vec<String>) {
+        self.problems = problems;
+    }
+
+    fn dismiss_problems(&mut self, cx: &mut Context<Self>) {
+        self.problems.clear();
+        cx.notify();
     }
 
     fn start_folder(&self) -> PathBuf {
@@ -102,7 +141,8 @@ impl Explorer {
     // The shown tab's file list gets the keyboard, so arrow keys work without a click.
     fn show(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.active = ix;
-        self.active_tab().update(cx, |tab, cx| tab.focus_list(window, cx));
+        self.active_tab()
+            .update(cx, |tab, cx| tab.focus_list(window, cx));
         cx.notify();
     }
 
@@ -111,7 +151,11 @@ impl Explorer {
         if self.tabs.len() > 1 && ix < self.tabs.len() {
             self.tabs.remove(ix);
             drop(self.watchers.remove(ix));
-            let keep = if ix < self.active { self.active - 1 } else { self.active };
+            let keep = if ix < self.active {
+                self.active - 1
+            } else {
+                self.active
+            };
             self.show(keep.min(self.tabs.len() - 1), window, cx);
         }
     }
@@ -124,7 +168,13 @@ impl Explorer {
         &self.tabs[self.active]
     }
 
-    fn place_group(&self, label: &'static str, places: &[Place], current: &Path, cx: &Context<Self>) -> SidebarGroup<SidebarMenu> {
+    fn place_group(
+        &self,
+        label: &'static str,
+        places: &[Place],
+        current: &Path,
+        cx: &Context<Self>,
+    ) -> SidebarGroup<SidebarMenu> {
         let items = places.iter().enumerate().map(|(i, place)| {
             let path = place.path.clone();
             SidebarMenuItem::new(place.name.clone())
@@ -133,7 +183,8 @@ impl Explorer {
                 .active(place.path == current)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     let path = path.clone();
-                    this.active_tab().update(cx, |tab, cx| tab.open(path, window, cx));
+                    this.active_tab()
+                        .update(cx, |tab, cx| tab.open(path, window, cx));
                 }))
         });
         SidebarGroup::new(label).child(SidebarMenu::new().children(items))
@@ -142,7 +193,19 @@ impl Explorer {
 
 #[cfg(test)]
 pub fn place_icon_names() -> Vec<IconName> {
-    ["Home", "Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos", "C:\\"].into_iter().map(place_icon).collect()
+    [
+        "Home",
+        "Desktop",
+        "Documents",
+        "Downloads",
+        "Pictures",
+        "Music",
+        "Videos",
+        "C:\\",
+    ]
+    .into_iter()
+    .map(place_icon)
+    .collect()
 }
 
 fn place_icon(name: &str) -> IconName {
@@ -155,6 +218,33 @@ fn place_icon(name: &str) -> IconName {
         "Music" => IconName::Music,
         "Videos" => IconName::Video,
         _ => IconName::HardDrive,
+    }
+}
+
+impl Explorer {
+    fn problem_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        h_flex()
+            .id("settings-problems")
+            .w_full()
+            .px_3()
+            .py_1()
+            .gap_2()
+            .items_start()
+            .bg(cx.theme().popover)
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .children(self.problems.iter().map(|p| div().child(p.clone()))),
+            )
+            .child(
+                Button::new("dismiss-problems")
+                    .ghost()
+                    .small()
+                    .icon(IconName::Close)
+                    .tooltip("Dismiss")
+                    .on_click(cx.listener(|this, _, _, cx| this.dismiss_problems(cx))),
+            )
     }
 }
 
@@ -171,15 +261,21 @@ impl Render for Explorer {
                 .label(tab.read(cx).title())
                 .suffix(
                     div()
-                        .when(ix != self.active, |d| d.invisible().group_hover(hover_group, |style| style.visible()))
+                        .when(ix != self.active, |d| {
+                            d.invisible()
+                                .group_hover(hover_group, |style| style.visible())
+                        })
                         .child(
-                            Button::new(("close", ix)).ghost().xsmall().icon(IconName::Close).tooltip("Close tab (Ctrl+W)").on_click(
-                                cx.listener(move |this, _, window, cx| {
+                            Button::new(("close", ix))
+                                .ghost()
+                                .xsmall()
+                                .icon(IconName::Close)
+                                .tooltip("Close tab (Ctrl+W)")
+                                .on_click(cx.listener(move |this, _, window, cx| {
                                     // The click must not also reach the tab underneath and select it.
                                     cx.stop_propagation();
                                     this.close_tab(ix, window, cx);
-                                }),
-                            ),
+                                })),
                         ),
                 )
         });
@@ -212,19 +308,37 @@ impl Render for Explorer {
             .track_focus(&self.focus)
             .size_full()
             .on_action(cx.listener(|this, _: &NewTab, window, cx| this.new_tab(window, cx)))
-            .on_action(cx.listener(|this, _: &CloseTab, window, cx| this.close_tab(this.active, window, cx)))
+            .on_action(
+                cx.listener(|this, _: &CloseTab, window, cx| {
+                    this.close_tab(this.active, window, cx)
+                }),
+            )
             .on_action(cx.listener(|this, _: &NextTab, window, cx| this.next_tab(window, cx)))
             .on_action(cx.listener(|this, _: &Refresh, window, cx| {
-                this.active_tab().update(cx, |tab, cx| tab.refresh(window, cx));
+                this.active_tab()
+                    .update(cx, |tab, cx| tab.refresh(window, cx));
             }))
             // The bar is a window drag area on Windows; occlude keeps clicks on the tabs from becoming drags.
-            .child(TitleBar::new().bg(cx.theme().title_bar).child(div().occlude().min_w_0().child(tab_bar)))
             .child(
-                h_flex()
-                    .flex_1()
-                    .min_h_0()
-                    .child(sidebar)
-                    .child(div().flex_1().min_w_0().h_full().child(self.active_tab().clone())),
+                TitleBar::new()
+                    .bg(cx.theme().title_bar)
+                    .child(div().occlude().min_w_0().child(tab_bar)),
+            )
+            .child(
+                h_flex().flex_1().min_h_0().child(sidebar).child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .when(!self.problems.is_empty(), |d| d.child(self.problem_bar(cx)))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_h_0()
+                                .w_full()
+                                .child(self.active_tab().clone()),
+                        ),
+                ),
             )
     }
 }
@@ -255,19 +369,34 @@ mod tests {
         cx.update(|window, cx| second.update(cx, |t, cx| t.open(child.clone(), window, cx)));
         cx.run_until_parked();
 
-        assert_eq!(second.read_with(cx, |t, _| t.current().to_path_buf()), child);
+        assert_eq!(
+            second.read_with(cx, |t, _| t.current().to_path_buf()),
+            child
+        );
         cx.update(|window, cx| explorer.update(cx, |e, cx| e.next_tab(window, cx)));
         let shown = explorer.read_with(cx, |e, _| e.active_tab().clone());
-        assert_eq!(shown.read_with(cx, |t, _| t.current().to_path_buf()), parent.0);
+        assert_eq!(
+            shown.read_with(cx, |t, _| t.current().to_path_buf()),
+            parent.0
+        );
         // The first tab's only history step is its own move to the temp folder.
         assert!(shown.read_with(cx, |t, _| t.can_back()));
         cx.update(|window, cx| second.update(cx, |t, cx| t.back(window, cx)));
         cx.run_until_parked();
-        assert_eq!(second.read_with(cx, |t, _| t.current().to_path_buf()), parent.0);
-        assert_eq!(shown.read_with(cx, |t, _| t.current().to_path_buf()), parent.0);
+        assert_eq!(
+            second.read_with(cx, |t, _| t.current().to_path_buf()),
+            parent.0
+        );
+        assert_eq!(
+            shown.read_with(cx, |t, _| t.current().to_path_buf()),
+            parent.0
+        );
         cx.update(|window, cx| second.update(cx, |t, cx| t.back(window, cx)));
         cx.run_until_parked();
-        assert_eq!(shown.read_with(cx, |t, _| t.current().to_path_buf()), parent.0);
+        assert_eq!(
+            shown.read_with(cx, |t, _| t.current().to_path_buf()),
+            parent.0
+        );
     }
 
     #[gpui_kit::test]
@@ -291,7 +420,34 @@ mod tests {
         cx.run_until_parked();
         cx.update(|window, cx| window.press("down", cx));
         let second = explorer.read_with(cx, |e, _| e.active_tab().clone());
-        assert_eq!(second.read_with(cx, |t, cx| t.selected_entries(cx).len()), 1);
+        assert_eq!(
+            second.read_with(cx, |t, cx| t.selected_entries(cx).len()),
+            1
+        );
+    }
+
+    #[gpui_kit::test]
+    fn a_broken_settings_file_shows_a_dismissible_bar(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::init);
+        let dir = TempDir::new("settings-bar");
+        let file = dir.0.join("settings.json");
+        std::fs::write(&file, "{ not json").unwrap();
+        let (settings, problems) = crate::model::settings::load_from(&file);
+        assert!(settings.transparency, "a broken file keeps the defaults");
+        let (explorer, cx) = cx.add_window_view(Explorer::new);
+        cx.run_until_parked();
+        assert!(explorer.read_with(cx, |e, _| e.problems.is_empty()));
+        cx.update(|_, cx| {
+            explorer.update(cx, |e, cx| {
+                e.set_problems(problems.clone());
+                cx.notify();
+            })
+        });
+        cx.run_until_parked();
+        assert_eq!(explorer.read_with(cx, |e, _| e.problems.clone()), problems);
+        assert!(problems[0].contains("line 1, column"));
+        cx.update(|_, cx| explorer.update(cx, |e, cx| e.dismiss_problems(cx)));
+        assert!(explorer.read_with(cx, |e, _| e.problems.is_empty()));
     }
 
     #[gpui_kit::test]

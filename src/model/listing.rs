@@ -13,20 +13,29 @@ pub fn read_folder(path: &Path) -> io::Result<Vec<Entry>> {
     let mut entries = Vec::new();
     for item in fs::read_dir(path)? {
         let Ok(item) = item else { continue };
-        let Ok(mut meta) = item.metadata() else { continue };
+        let Ok(mut meta) = item.metadata() else {
+            continue;
+        };
         // A link to a folder should look like a folder.
         if meta.is_symlink()
             && let Ok(target) = fs::metadata(item.path())
         {
             meta = target;
         }
-        entries.push(entry_from(item.file_name().to_string_lossy().into_owned(), &meta));
+        entries.push(entry_from(
+            item.file_name().to_string_lossy().into_owned(),
+            &meta,
+        ));
     }
     Ok(entries)
 }
 
 pub fn entry_from(name: String, meta: &fs::Metadata) -> Entry {
-    let kind = if meta.is_dir() { Kind::Folder } else { Kind::File };
+    let kind = if meta.is_dir() {
+        Kind::Folder
+    } else {
+        Kind::File
+    };
     Entry {
         name,
         kind,

@@ -5,4 +5,5 @@ pub mod listing;
 #[allow(dead_code)]
 pub mod names;
 pub mod search;
+pub mod settings;
 pub mod sort;

@@ -35,13 +35,23 @@ mod tests {
     #[test]
     fn every_icon_cairn_uses_is_bundled() {
         let mut used = vec![
-            IconName::Folder, IconName::File, IconName::ArrowLeft, IconName::ArrowRight, IconName::ArrowUp,
-            IconName::RefreshCw, IconName::Plus, IconName::Close, IconName::HardDrive,
+            IconName::Folder,
+            IconName::File,
+            IconName::ArrowLeft,
+            IconName::ArrowRight,
+            IconName::ArrowUp,
+            IconName::RefreshCw,
+            IconName::Plus,
+            IconName::Close,
+            IconName::HardDrive,
         ];
         used.extend(place_icon_names());
         for icon in used {
             let path = icon.path();
-            assert!(AppAssets.load(&path).unwrap().is_some(), "{path} is not bundled");
+            assert!(
+                AppAssets.load(&path).unwrap().is_some(),
+                "{path} is not bundled"
+            );
         }
     }
 }

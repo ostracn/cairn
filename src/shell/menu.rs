@@ -9,8 +9,8 @@ use windows::Win32::UI::Shell::{
     RemoveWindowSubclass, SHBindToObject, SHBindToParent, SHParseDisplayName, SetWindowSubclass,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreatePopupMenu, DestroyMenu, GetCursorPos, HMENU, SW_SHOWNORMAL, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-    TrackPopupMenuEx, WM_DRAWITEM, WM_INITMENUPOPUP, WM_MEASUREITEM,
+    CreatePopupMenu, DestroyMenu, GetCursorPos, HMENU, SW_SHOWNORMAL, TPM_RETURNCMD,
+    TPM_RIGHTBUTTON, TrackPopupMenuEx, WM_DRAWITEM, WM_INITMENUPOPUP, WM_MEASUREITEM,
 };
 use windows::core::{Interface, PCSTR, PCWSTR, Result};
 
@@ -91,7 +91,8 @@ pub fn build(hwnd: HWND, target: &Target) -> Result<Built> {
             for pidl in &pidls {
                 let mut child = std::ptr::null_mut();
                 // SAFETY: `pidl` is valid; the child pointer points inside it, so it is used before `pidls` drops.
-                let parent_folder: IShellFolder = unsafe { SHBindToParent(pidl.0, Some(&mut child))? };
+                let parent_folder: IShellFolder =
+                    unsafe { SHBindToParent(pidl.0, Some(&mut child))? };
                 folder.get_or_insert(parent_folder);
                 children.push(child as *const ITEMIDLIST);
             }
@@ -103,7 +104,10 @@ pub fn build(hwnd: HWND, target: &Target) -> Result<Built> {
     // SAFETY: plain calls; the menu is destroyed by `Built::drop`, or here when the query fails.
     unsafe {
         let menu = CreatePopupMenu()?;
-        if let Err(e) = context.QueryContextMenu(menu, 0, FIRST_ID, LAST_ID, CMF_NORMAL).ok() {
+        if let Err(e) = context
+            .QueryContextMenu(menu, 0, FIRST_ID, LAST_ID, CMF_NORMAL)
+            .ok()
+        {
             DestroyMenu(menu).ok();
             return Err(e);
         }
@@ -114,7 +118,14 @@ pub fn build(hwnd: HWND, target: &Target) -> Result<Built> {
 // The "Send to" and "Open with" submenus fill themselves when Windows tells the menu's owner a
 // submenu is opening. gpui owns the window, so for the length of the menu this hook passes those
 // messages on to the shell's menu object.
-unsafe extern "system" fn forward(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, _id: usize, data: usize) -> LRESULT {
+unsafe extern "system" fn forward(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    data: usize,
+) -> LRESULT {
     if matches!(msg, WM_INITMENUPOPUP | WM_DRAWITEM | WM_MEASUREITEM) {
         // SAFETY: `data` is the address of the `IContextMenu` that `show` keeps alive while this hook is installed.
         let context = unsafe { &*(data as *const IContextMenu) };
@@ -138,9 +149,26 @@ pub fn show(hwnd: HWND, target: &Target) -> Result<bool> {
     // SAFETY: `at` is a valid place for the answer.
     unsafe { GetCursorPos(&mut at)? };
     // SAFETY: the hook is removed below, before `built` (which its data points into) can drop.
-    let hooked = unsafe { SetWindowSubclass(hwnd, Some(forward), HOOK_ID, &built.context as *const IContextMenu as usize) }.as_bool();
+    let hooked = unsafe {
+        SetWindowSubclass(
+            hwnd,
+            Some(forward),
+            HOOK_ID,
+            &built.context as *const IContextMenu as usize,
+        )
+    }
+    .as_bool();
     // SAFETY: `menu` is live and `hwnd` is the window that owns it.
-    let chosen = unsafe { TrackPopupMenuEx(built.menu, (TPM_RETURNCMD | TPM_RIGHTBUTTON).0, at.x, at.y, hwnd, None) };
+    let chosen = unsafe {
+        TrackPopupMenuEx(
+            built.menu,
+            (TPM_RETURNCMD | TPM_RIGHTBUTTON).0,
+            at.x,
+            at.y,
+            hwnd,
+            None,
+        )
+    };
     if hooked {
         // SAFETY: removes the hook installed above.
         unsafe { RemoveWindowSubclass(hwnd, Some(forward), HOOK_ID).ok().ok() };
@@ -174,14 +202,28 @@ mod tests {
         let dir = TempDir::new("menu-file");
         let file = dir.0.join("a.txt");
         fs::write(&file, b"x").unwrap();
-        let built = build(HWND::default(), &Target { folder: &dir.0, items: &[file] }).unwrap();
+        let built = build(
+            HWND::default(),
+            &Target {
+                folder: &dir.0,
+                items: &[file],
+            },
+        )
+        .unwrap();
         assert!(built.item_count() > 0);
     }
 
     #[test]
     fn menu_for_the_folder_background_has_items() {
         let dir = TempDir::new("menu-background");
-        let built = build(HWND::default(), &Target { folder: &dir.0, items: &[] }).unwrap();
+        let built = build(
+            HWND::default(),
+            &Target {
+                folder: &dir.0,
+                items: &[],
+            },
+        )
+        .unwrap();
         assert!(built.item_count() > 0);
     }
 
@@ -189,6 +231,15 @@ mod tests {
     fn missing_item_is_an_error() {
         let dir = TempDir::new("menu-missing");
         let gone = dir.0.join("gone.txt");
-        assert!(build(HWND::default(), &Target { folder: &dir.0, items: &[gone] }).is_err());
+        assert!(
+            build(
+                HWND::default(),
+                &Target {
+                    folder: &dir.0,
+                    items: &[gone]
+                }
+            )
+            .is_err()
+        );
     }
 }

@@ -3,9 +3,9 @@
 ## 1. Settings file and backdrop
 
 - [x] 1.1 Spike: with Windows Transparency effects off, try the undocumented acrylic accent, then plain see-through, as in design.md. Record which one shows the content behind cairn, from the lead's screenshots, in design.md
-- [ ] 1.2 Add `src/model/settings.rs`: read `%APPDATA%\cairn\settings.json` with serde into `transparency` (default true) and `shortcuts` (key to command or null). Collect every problem as a message instead of failing. Unit-test a missing file, broken JSON (line and column in the message), wrong types and unknown fields
-- [ ] 1.3 Apply the backdrop chosen in 1.1 when Windows' setting is off, keep DWM acrylic when it is on, and use a solid window when cairn's `transparency` is false. Log failed DWM calls. Verify with lead screenshots in all three cases
-- [ ] 1.4 Show settings problems in a dismissible bar above the file list; verify with a headless test using a broken file
+- [x] 1.2 Add `src/model/settings.rs`: read `%APPDATA%\cairn\settings.json` with serde into `transparency` (default true) and `shortcuts` (key to command or null). Collect every problem as a message instead of failing. Unit-test a missing file, broken JSON (line and column in the message), wrong types and unknown fields
+- [x] 1.3 Apply the backdrop chosen in 1.1 when Windows' setting is off, keep DWM acrylic when it is on, and use a solid window when cairn's `transparency` is false. Log failed DWM calls. Verify with lead screenshots in all three cases
+- [x] 1.4 Show settings problems in a dismissible bar above the file list; verify with a headless test using a broken file
 
 ## 2. Design tokens and look
 

@@ -8,7 +8,11 @@ pub struct History {
 
 impl History {
     pub fn new(start: PathBuf) -> History {
-        History { back: Vec::new(), current: start, forward: Vec::new() }
+        History {
+            back: Vec::new(),
+            current: start,
+            forward: Vec::new(),
+        }
     }
 
     pub fn current(&self) -> &Path {
@@ -45,7 +49,8 @@ impl History {
 
     pub fn back(&mut self) -> Option<&Path> {
         let prev = self.back.pop()?;
-        self.forward.push(std::mem::replace(&mut self.current, prev));
+        self.forward
+            .push(std::mem::replace(&mut self.current, prev));
         Some(&self.current)
     }
 

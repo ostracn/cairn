@@ -103,7 +103,12 @@ mod tests {
         fs::create_dir(t.0.join("sub")).unwrap();
         fs::write(t.0.join("sub").join("real.txt"), b"x").unwrap();
         // A junction inside sub that points back at the search root.
-        quiet(Command::new("cmd").args(["/C", "mklink", "/J"]).arg(t.0.join("sub").join("loop")).arg(&t.0));
+        quiet(
+            Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(t.0.join("sub").join("loop"))
+                .arg(&t.0),
+        );
         let (hits, skipped) = run(&t.0, "real", &AtomicBool::new(false));
         assert_eq!(hits, ["sub\\real.txt"]);
         assert_eq!(skipped, 0);
@@ -119,9 +124,17 @@ mod tests {
         fs::write(locked.join("hidden-match.txt"), b"x").unwrap();
         fs::write(t.0.join("match.txt"), b"x").unwrap();
         // Deny "list folder" to Everyone (S-1-1-0); the owner can still lift it afterwards.
-        quiet(Command::new("icacls").arg(&locked).args(["/deny", "*S-1-1-0:(RD)"]));
+        quiet(
+            Command::new("icacls")
+                .arg(&locked)
+                .args(["/deny", "*S-1-1-0:(RD)"]),
+        );
         let (hits, skipped) = run(&t.0, "match", &AtomicBool::new(false));
-        quiet(Command::new("icacls").arg(&locked).args(["/remove:d", "*S-1-1-0"]));
+        quiet(
+            Command::new("icacls")
+                .arg(&locked)
+                .args(["/remove:d", "*S-1-1-0"]),
+        );
         assert_eq!(hits, ["match.txt"]);
         assert_eq!(skipped, 1);
     }
