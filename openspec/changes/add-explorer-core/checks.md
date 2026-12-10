@@ -54,7 +54,7 @@ Ignored tests: `cargo test -- --ignored` (this overwrites the desktop clipboard)
 Run `cargo run --release` first.
 
 1. Open C:\Windows\System32: each row shows a name, a type, a size (files only) and a modified time, and the list scrolls.
-2. Right-click a folder you cannot read (for example a locked folder under C:\Users from another account), open it in cairn: an error names the folder and the old folder stays shown.
+2. Type the path of a folder you cannot read (for example another user's folder under C:\Users) into the address bar: an error names the folder and the old folder stays shown.
 3. Open a folder with 100,000 files (create one with a script): the window keeps responding while it loads and scrolling is smooth.
 4. In cairn open a folder, create a file there from another program, press F5: the file appears.
 5. Set Windows Settings > Personalization > Colors > Choose your mode to Dark, start cairn: dark colours with the Windows accent on the selected row. Repeat with Light.
