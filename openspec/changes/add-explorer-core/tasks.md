@@ -4,7 +4,7 @@
 
 - [x] 1.1 Create the Cargo binary crate `cairn` at the repo root (edition 2024), add `target/` to .gitignore, and verify `cargo run` prints a line and exits 0
 - [x] 1.2 Add `gpui-kit = "=0.13.0"` and open an empty window titled "cairn" using gpui-kit's root view; verify `cargo run` shows the window and `cargo build` has no warnings (turn off unneeded default features if the build fails on Windows)
-- [ ] 1.3 Add the `windows` crate with only the features the design lists, and an application manifest with `longPathAware`; verify `cargo build` succeeds
+- [x] 1.3 Add the `windows` crate with only the features the design lists; verify `cargo build` succeeds (long-path manifest dropped, see design.md Long paths)
 - [x] 1.4 Write `docs/learn/01-cargo-and-crates.md` (what Cargo, crates, Cargo.toml and version pins are, using cairn's own file) and verify every file and line it points to exists
 
 ## 2. Folder model (pure Rust)

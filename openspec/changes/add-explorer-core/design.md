@@ -62,7 +62,7 @@ Folder reads and searches run on a background executor (`cx.background_spawn`) a
 Recursive search skips any directory entry with the reparse-point attribute (symlinks and junctions). This prevents loops and keeps it from wandering onto other drives.
 
 ### Long paths
-Add an application manifest with `longPathAware` so `std::fs` handles paths over 260 characters on systems where long paths are turned on.
+No `longPathAware` manifest: gpui-pre-platform 0.3.16 always embeds its own Windows manifest, and a second one fails to link (CVT1100 duplicate resource). Reading through `std::fs` still works on long paths, because the standard library adds the `\\?\` prefix itself (Rust std `sys/path/windows.rs`, `maybe_verbatim`). `IFileOperation` stays limited to 260-character paths unless Windows long paths are on and the app is long-path aware. Follow-up: propose adding `longPathAware` to gpui's manifest upstream.
 
 ### Teaching
 Each task group ends with a lesson in `docs/learn/NN-topic.md`: the Rust ideas that group used, pointing at the real lines in cairn, in plain language for a beginner. No lesson repeats an earlier one.
