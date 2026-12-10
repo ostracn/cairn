@@ -876,6 +876,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "gpui-kit",
+ "raw-window-handle",
  "windows 0.62.2",
 ]
 

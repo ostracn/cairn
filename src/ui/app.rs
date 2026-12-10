@@ -10,7 +10,7 @@ actions!(
     cairn,
     [
         NewTab, CloseTab, NextTab, Refresh, OpenSelected, SelectAll, NewFolder, RenameSelected, DeleteSelected,
-        DeletePermanently, CopySelected, CutSelected, Paste, Undo, CancelPrompt
+        DeletePermanently, CopySelected, CutSelected, Paste, Undo, CancelPrompt, Properties
     ]
 );
 
@@ -30,6 +30,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-x", CutSelected, Some("Tab")),
         KeyBinding::new("ctrl-v", Paste, Some("Tab")),
         KeyBinding::new("ctrl-z", Undo, Some("Tab")),
+        KeyBinding::new("alt-enter", Properties, Some("Tab")),
         KeyBinding::new("escape", CancelPrompt, Some("Tab")),
     ]);
 }

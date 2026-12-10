@@ -37,7 +37,7 @@ thread_local! {
 }
 
 // The UI thread is already set up by gpui; test threads are not. Asking twice is harmless.
-fn init_com() {
+pub(super) fn init_com() {
     if !COM_READY.get() {
         // SAFETY: plain call with no pointers; a result of "already initialised" is fine.
         let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };

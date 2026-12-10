@@ -10,8 +10,7 @@ pub fn open(path: &Path) -> windows::core::Result<()> {
     run(path, PCWSTR::null(), SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI)
 }
 
-/// Show the Windows Properties dialog. Wired to Alt+Enter in task 7.2.
-#[allow(dead_code)]
+/// Show the Windows Properties dialog.
 pub fn properties(path: &Path) -> windows::core::Result<()> {
     // The dialog belongs to this process, so the call must not return before it is up.
     run(path, w!("properties"), SEE_MASK_INVOKEIDLIST | SEE_MASK_NOASYNC)

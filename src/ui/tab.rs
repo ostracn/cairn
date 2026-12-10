@@ -5,10 +5,11 @@ use crate::model::names::{next_new_folder_name, validate};
 use crate::model::search::{Found, search};
 use crate::shell::clipboard::{self, Effect};
 use crate::shell::fileop::{self, Delete, Ui};
+use crate::shell::menu;
 use crate::shell::open;
 use crate::ui::app::{
     CancelPrompt, CopySelected, CutSelected, DeletePermanently, DeleteSelected, NewFolder, OpenSelected, Paste,
-    RenameSelected, SelectAll, Undo,
+    Properties, RenameSelected, SelectAll, Undo,
 };
 use crate::ui::rows::FolderRows;
 use gpui_kit::component::{
@@ -18,12 +19,14 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::*;
+use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
+use windows::Win32::Foundation::HWND;
 
 // The walk runs flat out on a background thread; the UI takes what it has found this often,
 // in chunks, so a search that matches thousands of names cannot flood the table.
@@ -93,8 +96,10 @@ impl Tab {
             TableState::new(FolderRows::new(), window, cx).sortable(false).col_selectable(false).row_selectable(false)
         });
         let row_events = cx.subscribe_in(&table, window, |tab, _, event: &TableEvent, window, cx| {
-            if let TableEvent::DoubleClickedRow(row) = event {
-                tab.open_row(*row, window, cx);
+            match event {
+                TableEvent::DoubleClickedRow(row) => tab.open_row(*row, window, cx),
+                TableEvent::RightClickedRow(row) => tab.show_menu(*row, window, cx),
+                _ => {}
             }
         });
         let enter = cx.subscribe_in(&address, window, |tab, _, event: &InputEvent, window, cx| {
@@ -233,6 +238,47 @@ impl Tab {
                 cx.notify();
             }
         }
+    }
+
+    /// Alt+Enter: the Windows Properties window for the selected item, or for this folder.
+    pub fn properties(&mut self, cx: &mut Context<Self>) {
+        let target = self.selected_paths(cx).into_iter().next().unwrap_or_else(|| self.history.current().to_path_buf());
+        if let Err(e) = open::properties(&target) {
+            self.notice = Some(format!("Cannot show properties: {}", e.message()));
+            cx.notify();
+        }
+    }
+
+    /// Right-click: the Windows menu for the item under the mouse (selecting it first, as Explorer
+    /// does), or for the folder when the click is not on a row.
+    fn show_menu(&mut self, row: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(row) = row {
+            let entry = self.table.read(cx).delegate().entry(row).cloned();
+            if let Some(entry) = entry
+                && !self.selected_entries(cx).iter().any(|e| e.name == entry.name)
+            {
+                self.table.update(cx, |table, cx| {
+                    table.delegate_mut().click_row(row, false, false);
+                    cx.notify();
+                });
+            }
+        }
+        let items = if row.is_some() { self.selected_paths(cx) } else { Vec::new() };
+        let Ok(RawWindowHandle::Win32(handle)) = window.window_handle().map(|h| h.as_raw()) else { return };
+        let hwnd = HWND(handle.hwnd.get() as *mut _);
+        let folder = self.history.current().to_path_buf();
+        // The menu runs its own message loop, so it must start after this mouse event is finished.
+        cx.defer_in(window, move |tab, window, cx| {
+            match menu::show(hwnd, &menu::Target { folder: &folder, items: &items }) {
+                // A command may have changed the folder, so read it again.
+                Ok(true) => tab.refresh(window, cx),
+                Ok(false) => {}
+                Err(e) => {
+                    tab.notice = Some(format!("Cannot show the menu: {}", e.message()));
+                    cx.notify();
+                }
+            }
+        });
     }
 
     fn path_of(&self, name: &str) -> PathBuf {
@@ -560,6 +606,7 @@ impl Render for Tab {
             .on_action(cx.listener(|tab, _: &CopySelected, _, cx| tab.copy_selected(Effect::Copy, cx)))
             .on_action(cx.listener(|tab, _: &CutSelected, _, cx| tab.copy_selected(Effect::Move, cx)))
             .on_action(cx.listener(|tab, _: &Paste, window, cx| tab.paste(window, cx)))
+            .on_action(cx.listener(|tab, _: &Properties, _, cx| tab.properties(cx)))
             .on_action(cx.listener(|tab, _: &Undo, window, cx| tab.undo(window, cx)))
             .on_action(cx.listener(|tab, _: &CancelPrompt, window, cx| tab.cancel_prompt(window, cx)))
             .child(
