@@ -109,4 +109,7 @@ Alternative rejected: always using the undocumented call. It is undocumented, an
 
 ## Open Questions
 
-- Whether path 1 or path 2 of the backdrop ships. The spike in task 1.1 decides; the spec is the same either way.
+- Resolved by the 1.1 spike (2026-12-10, Windows Transparency off): **path 2, plain see-through, ships.**
+  - Accent (path 1): cairn's window did not appear in the screenshot at all; GPUI's composition swap chain draws nothing under the accent, as feared. Dropped, together with the user32 lookup.
+  - Plain: the windows behind show through, sharp, not blurred. At chrome 0.82 and list 0.90, text behind is visible but faint. Raise the list to 0.94 and the chrome to 0.86 so file names stay readable over busy windows; the contrast test checks it.
+  - DWM acrylic with the setting off: opaque grey, as expected.

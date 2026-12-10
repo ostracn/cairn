@@ -2,7 +2,7 @@
 
 ## 1. Settings file and backdrop
 
-- [ ] 1.1 Spike: with Windows Transparency effects off, try the undocumented acrylic accent, then plain see-through, as in design.md. Record which one shows the content behind cairn, from the lead's screenshots, in design.md
+- [x] 1.1 Spike: with Windows Transparency effects off, try the undocumented acrylic accent, then plain see-through, as in design.md. Record which one shows the content behind cairn, from the lead's screenshots, in design.md
 - [ ] 1.2 Add `src/model/settings.rs`: read `%APPDATA%\cairn\settings.json` with serde into `transparency` (default true) and `shortcuts` (key to command or null). Collect every problem as a message instead of failing. Unit-test a missing file, broken JSON (line and column in the message), wrong types and unknown fields
 - [ ] 1.3 Apply the backdrop chosen in 1.1 when Windows' setting is off, keep DWM acrylic when it is on, and use a solid window when cairn's `transparency` is false. Log failed DWM calls. Verify with lead screenshots in all three cases
 - [ ] 1.4 Show settings problems in a dismissible bar above the file list; verify with a headless test using a broken file
@@ -13,6 +13,9 @@
 - [ ] 2.2 Rows: 32px height, right-aligned human-readable sizes, a type from the extension, icons per kind; unit-test the size formatting and kind mapping
 - [ ] 2.3 Empty-folder, unreadable-folder and no-results messages in the list area; verify with headless tests
 - [ ] 2.4 A 2px accent focus ring on the address bar, filter box, file list and sidebar; extend the contrast test to the focus ring (3:1) and to icons; verify with a lead screenshot
+- [ ] 2.6 Font: check what name GPUI's `all_font_names()` really lists for Segoe UI Variable (`theme.rs` compares against "Segoe UI Variable Text", which may never match, so cairn may silently fall back). Use Segoe UI Variable, falling back to Segoe UI. Use one type scale from tokens (caption 12, body 14, subtitle 16 semibold) everywhere, with secondary text colour for the Type, Size and Modified columns and the sidebar section labels. Log the chosen font once at start-up
+- [ ] 2.7 File list: column order Name, Date modified, Type, Size as in Windows Explorer. Name stretches to fill the width, the other columns are fixed. Long names are cut with an ellipsis. Dates use the user's short date and time format. The header is quiet (secondary text, no filled bar, a sort arrow on the sorted column only). Hover is a faint layer. Selection is an accent-tinted fill with 4px radius, inset 4px from the list edges. There are no grid lines. Folders come first
+- [ ] 2.8 Chrome: the sidebar has section labels, icons and a selected item with a 3px accent pill on the left. The selected tab joins the toolbar surface below it, and the other tabs are quiet. Toolbar buttons are 32px square with 4px radius and a hover layer. The address bar and filter box share one height (32px) with 4px radius and a 1px bottom stroke that turns accent on focus
 - [ ] 2.5 Lead screenshot review against the astryx review checklist (app fit, states, contrast, focus); fix what it finds
 
 ## 3. Status bar and accessible names
