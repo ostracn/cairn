@@ -32,9 +32,36 @@ impl Entry {
     }
 }
 
+/// A size as people read it: "512 B", "1.5 KB", "2.4 MB".
+pub fn human_size(bytes: u64) -> String {
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    let mut value = bytes as f64 / 1024.0;
+    for unit in ["KB", "MB", "GB"] {
+        if value < 1024.0 {
+            return format!("{value:.1} {unit}");
+        }
+        value /= 1024.0;
+    }
+    format!("{value:.1} TB")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn human_sizes() {
+        assert_eq!(human_size(0), "0 B");
+        assert_eq!(human_size(1023), "1023 B");
+        assert_eq!(human_size(1024), "1.0 KB");
+        assert_eq!(human_size(1536), "1.5 KB");
+        assert_eq!(human_size(2_516_582), "2.4 MB");
+        assert_eq!(human_size(5 * 1024 * 1024 * 1024), "5.0 GB");
+        assert_eq!(human_size(3 * 1024 * 1024 * 1024 * 1024), "3.0 TB");
+        assert!(human_size(u64::MAX).ends_with("TB"));
+    }
 
     fn file(name: &str) -> Entry {
         Entry {

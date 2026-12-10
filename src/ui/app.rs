@@ -1,11 +1,12 @@
 use crate::shell::places::{self, Place};
 use crate::ui::tab::Tab;
+use crate::ui::tokens;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, Sizable as _, TitleBar,
+    ActiveTheme as _, Collapsible, Icon, Sizable as _, TitleBar,
     button::{Button, ButtonVariants as _},
     h_flex,
-    sidebar::{Sidebar, SidebarGroup, SidebarMenu, SidebarMenuItem},
+    sidebar::{Sidebar, SidebarGroup, SidebarItem, SidebarMenu, SidebarMenuItem},
     tab::{Tab as TabItem, TabBar},
     v_flex,
 };
@@ -174,20 +175,25 @@ impl Explorer {
         places: &[Place],
         current: &Path,
         cx: &Context<Self>,
-    ) -> SidebarGroup<SidebarMenu> {
+    ) -> SidebarGroup<PlaceItem> {
         let items = places.iter().enumerate().map(|(i, place)| {
             let path = place.path.clone();
-            SidebarMenuItem::new(place.name.clone())
+            let active = place.path == current;
+            let item = SidebarMenuItem::new(place.name.clone())
                 .id((label, i))
                 .icon(place_icon(&place.name))
-                .active(place.path == current)
+                .active(active)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     let path = path.clone();
                     this.active_tab()
                         .update(cx, |tab, cx| tab.open(path, window, cx));
-                }))
+                }));
+            PlaceItem {
+                menu: SidebarMenu::new().child(item),
+                active,
+            }
         });
-        SidebarGroup::new(label).child(SidebarMenu::new().children(items))
+        SidebarGroup::new(label).children(items)
     }
 }
 
@@ -221,14 +227,58 @@ fn place_icon(name: &str) -> IconName {
     }
 }
 
+/// One sidebar entry; the selected one gets an accent pill on its left edge.
+#[derive(Clone)]
+struct PlaceItem {
+    menu: SidebarMenu,
+    active: bool,
+}
+
+impl Collapsible for PlaceItem {
+    fn collapsed(self, _: bool) -> Self {
+        self
+    }
+
+    fn is_collapsed(&self) -> bool {
+        false
+    }
+}
+
+impl SidebarItem for PlaceItem {
+    fn render(
+        self,
+        id: impl Into<ElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> impl IntoElement {
+        let pill = cx.theme().primary;
+        div()
+            .relative()
+            .child(self.menu.render(id, window, cx))
+            .when(self.active, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top((tokens::NAV_ITEM_HEIGHT - tokens::PILL_HEIGHT) / 2.)
+                        .w(tokens::PILL_WIDTH)
+                        .h(tokens::PILL_HEIGHT)
+                        .rounded(tokens::PILL_WIDTH)
+                        .bg(pill),
+                )
+            })
+    }
+}
+
 impl Explorer {
     fn problem_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         h_flex()
             .id("settings-problems")
             .w_full()
-            .px_3()
-            .py_1()
-            .gap_2()
+            .px(tokens::SP_16)
+            .py(tokens::SP_8)
+            .gap(tokens::SP_8)
+            .rounded(tokens::RADIUS_PANEL)
             .items_start()
             .bg(cx.theme().popover)
             .child(
@@ -280,7 +330,8 @@ impl Render for Explorer {
                 )
         });
         let tab_bar = TabBar::new("tabs")
-            .max_width(px(200.))
+            .folder()
+            .max_width(tokens::TAB_MAX_WIDTH)
             .selected_index(self.active)
             .on_click(cx.listener(|this, ix: &usize, window, cx| {
                 if *ix < this.tabs.len() {
@@ -292,12 +343,13 @@ impl Render for Explorer {
                 Button::new("new-tab")
                     .ghost()
                     .small()
+                    .rounded(tokens::RADIUS_CONTROL)
                     .icon(IconName::Plus)
                     .tooltip("New tab (Ctrl+T)")
                     .on_click(cx.listener(|this, _, window, cx| this.new_tab(window, cx))),
             );
-        let sidebar = Sidebar::<SidebarGroup<SidebarMenu>>::new("places")
-            .w(px(220.))
+        let sidebar = Sidebar::<SidebarGroup<PlaceItem>>::new("places")
+            .w(tokens::SIDEBAR_WIDTH)
             .collapsible(false)
             .child(self.place_group("Quick access", &self.known, &current, cx))
             .child(self.place_group("This PC", &self.drives, &current, cx));
@@ -320,9 +372,22 @@ impl Render for Explorer {
             }))
             // The bar is a window drag area on Windows; occlude keeps clicks on the tabs from becoming drags.
             .child(
-                TitleBar::new()
-                    .bg(cx.theme().title_bar)
-                    .child(div().occlude().min_w_0().child(tab_bar)),
+                TitleBar::new().bg(cx.theme().title_bar).child(
+                    h_flex()
+                        .size_full()
+                        .items_end()
+                        .child(
+                            div()
+                                .w(tokens::SIDEBAR_WIDTH)
+                                .flex_shrink_0()
+                                .self_center()
+                                .px(tokens::SP_12)
+                                .text_size(tokens::TEXT_SUBTITLE)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child("cairn"),
+                        )
+                        .child(div().occlude().min_w_0().child(tab_bar)),
+                ),
             )
             .child(
                 h_flex().flex_1().min_h_0().child(sidebar).child(

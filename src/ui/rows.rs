@@ -1,28 +1,33 @@
-use crate::model::entry::Entry;
+use crate::model::entry::{Entry, human_size};
 use crate::model::sort::{SortKey, sort_entries};
+use crate::shell::locale::short_date_time;
+use crate::ui::tokens::{self, IconRole};
 use chrono::{DateTime, Local};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, Sizable as _, h_flex,
     table::{Column, TableDelegate, TableEvent, TableState},
+    v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::collections::HashSet;
 use std::path::Path;
 
-const COLUMNS: [(SortKey, &str, f32); 5] = [
-    (SortKey::Name, "Name", 320.),
-    (SortKey::Type, "Type", 120.),
-    (SortKey::Size, "Size", 100.),
-    (SortKey::Modified, "Modified", 160.),
+// The sort key and header of each column, in Windows Explorer's order.
+const COLUMNS: [(SortKey, &str); 5] = [
+    (SortKey::Name, "Name"),
+    (SortKey::Modified, "Date modified"),
+    (SortKey::Type, "Type"),
+    (SortKey::Size, "Size"),
     // Only shown for search results; the sort key is unused because this header does not sort.
-    (SortKey::Name, "Folder", 300.),
+    (SortKey::Name, "Folder"),
 ];
-
-// Explorer's folder yellow and a neutral grey; they read well on light and dark.
-const FOLDER_COLOR: u32 = 0xE8B03A;
-const FILE_COLOR: u32 = 0x8A8A8A;
+const NAME: usize = 0;
+const MODIFIED: usize = 1;
+const TYPE: usize = 2;
+const SIZE: usize = 3;
+const FOLDER: usize = 4;
 
 /// The rows of one folder as the table shows them: hidden items filtered, then sorted.
 pub struct FolderRows {
@@ -41,6 +46,10 @@ pub struct FolderRows {
     anchor: Option<String>,
     // The row the arrow keys move from; Shift extends the selection between it and the anchor.
     cursor: Option<String>,
+    // Why the folder could not be read, shown in place of the list while it has no rows.
+    unreadable: Option<String>,
+    // Name stretches to fill the list; the other columns keep their width.
+    name_width: Pixels,
 }
 
 /// How an arrow, Home, End or Page key moves the cursor row.
@@ -68,11 +77,54 @@ impl FolderRows {
             selected: HashSet::new(),
             anchor: None,
             cursor: None,
+            unreadable: None,
+            name_width: tokens::COL_NAME_MIN,
         }
+    }
+
+    /// Sets the Name column so the columns fill a window this wide; true when it changed.
+    pub fn fit(&mut self, window_width: Pixels) -> bool {
+        let fixed = tokens::COL_MODIFIED
+            + tokens::COL_TYPE
+            + tokens::COL_SIZE
+            + if self.searching {
+                tokens::COL_FOLDER
+            } else {
+                Pixels::ZERO
+            };
+        let width = (window_width - tokens::SIDEBAR_WIDTH - tokens::LIST_GUTTER - fixed)
+            .max(tokens::COL_NAME_MIN);
+        let changed = (width - self.name_width).abs() >= tokens::STROKE;
+        if changed {
+            self.name_width = width;
+        }
+        changed
+    }
+
+    /// Marks the folder as unreadable (or readable again with None); the message shows while the list is empty.
+    pub fn set_unreadable(&mut self, why: Option<String>) {
+        self.unreadable = why;
+    }
+
+    /// What the list area says in place of rows, when there are none.
+    pub fn empty_message(&self) -> Option<String> {
+        if !self.shown.is_empty() {
+            return None;
+        }
+        Some(if let Some(why) = &self.unreadable {
+            why.clone()
+        } else if self.searching {
+            "No results".into()
+        } else if !self.filter.is_empty() {
+            "No items match the filter".into()
+        } else {
+            "This folder is empty".into()
+        })
     }
 
     pub fn set_entries(&mut self, entries: Vec<Entry>) {
         self.all = entries;
+        self.unreadable = None;
         self.rebuild();
     }
 
@@ -232,9 +284,51 @@ impl FolderRows {
     }
 }
 
+/// The broad kind of an item, from its extension; it picks the icon and its colour.
+pub fn role_of(e: &Entry) -> IconRole {
+    if e.is_folder() {
+        return IconRole::Folder;
+    }
+    match e.extension().as_str() {
+        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "svg" | "ico" | "tif" | "tiff"
+        | "heic" | "avif" => IconRole::Image,
+        "mp4" | "mkv" | "avi" | "mov" | "wmv" | "webm" | "m4v" | "flv" => IconRole::Video,
+        "mp3" | "wav" | "flac" | "aac" | "ogg" | "m4a" | "wma" | "opus" => IconRole::Audio,
+        "zip" | "rar" | "7z" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "iso" | "cab" => {
+            IconRole::Archive
+        }
+        "rs" | "py" | "js" | "ts" | "tsx" | "jsx" | "c" | "h" | "cpp" | "hpp" | "cs" | "java"
+        | "go" | "rb" | "php" | "html" | "css" | "json" | "toml" | "yaml" | "yml" | "xml"
+        | "sh" | "ps1" | "bat" | "cmd" | "sql" => IconRole::Code,
+        "txt" | "md" | "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "rtf"
+        | "csv" | "log" => IconRole::Document,
+        "exe" | "msi" | "com" | "scr" => IconRole::Executable,
+        _ => IconRole::Other,
+    }
+}
+
+fn role_icon(role: IconRole) -> IconName {
+    match role {
+        IconRole::Folder => IconName::Folder,
+        IconRole::Image => IconName::Image,
+        IconRole::Video => IconName::Video,
+        IconRole::Audio => IconName::Music,
+        IconRole::Archive => IconName::FileArchive,
+        IconRole::Code => IconName::FileCode,
+        IconRole::Document => IconName::FileText,
+        IconRole::Executable => IconName::AppWindow,
+        IconRole::Other => IconName::File,
+    }
+}
+
+#[cfg(test)]
+pub fn kind_icons() -> Vec<IconName> {
+    IconRole::ALL.into_iter().map(role_icon).collect()
+}
+
 fn type_text(e: &Entry) -> String {
     match (e.is_folder(), e.extension().as_str()) {
-        (true, _) => "Folder".into(),
+        (true, _) => "File folder".into(),
         (false, "") => "File".into(),
         (false, ext) => format!("{} file", ext.to_uppercase()),
     }
@@ -242,45 +336,32 @@ fn type_text(e: &Entry) -> String {
 
 fn size_text(e: &Entry) -> String {
     if e.is_folder() {
-        return String::new();
+        String::new()
+    } else {
+        human_size(e.size)
     }
-    let mut value = e.size as f64;
-    for unit in ["bytes", "KB", "MB", "GB"] {
-        if value < 1024.0 {
-            return if unit == "bytes" {
-                format!("{} bytes", e.size)
-            } else {
-                format!("{value:.1} {unit}")
-            };
-        }
-        value /= 1024.0;
-    }
-    format!("{value:.1} TB")
 }
 
 fn modified_text(e: &Entry) -> String {
-    match e.modified {
-        Some(t) => DateTime::<Local>::from(t)
-            .format("%Y-%m-%d %H:%M")
-            .to_string(),
-        None => String::new(),
-    }
+    e.modified
+        .map(|t| short_date_time(DateTime::<Local>::from(t)))
+        .unwrap_or_default()
 }
 
 /// In search results the name is a path: the Name column shows its last part, Folder the rest.
 fn cell_text(e: &Entry, col: usize, searching: bool) -> String {
     let path = Path::new(&e.name);
     match col {
-        0 if searching => path
+        NAME if searching => path
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
-        4 => path
+        FOLDER => path
             .parent()
             .map_or_else(String::new, |p| p.display().to_string()),
-        0 => e.name.clone(),
-        1 => type_text(e),
-        2 => size_text(e),
-        _ => modified_text(e),
+        NAME => e.name.clone(),
+        MODIFIED => modified_text(e),
+        TYPE => type_text(e),
+        _ => size_text(e),
     }
 }
 
@@ -298,33 +379,54 @@ impl TableDelegate for FolderRows {
     }
 
     fn column(&self, col: usize, _: &App) -> Column {
-        let (_, name, width) = COLUMNS[col];
-        let column = Column::new(name, name).width(px(width)).movable(false);
-        if col == 2 {
-            column.text_right()
-        } else {
-            column
+        let (_, name) = COLUMNS[col];
+        let width = match col {
+            NAME => self.name_width,
+            MODIFIED => tokens::COL_MODIFIED,
+            TYPE => tokens::COL_TYPE,
+            SIZE => tokens::COL_SIZE,
+            _ => tokens::COL_FOLDER,
+        };
+        let column = Column::new(name, name)
+            .width(width)
+            .movable(false)
+            .resizable(false);
+        match col {
+            NAME => column
+                .min_width(tokens::COL_NAME_MIN)
+                .max_width(tokens::COL_MAX),
+            SIZE => column.text_right(),
+            _ => column,
         }
     }
 
-    // The table's own sort icon cycles through an unsorted state, so cairn draws its own arrow.
+    // The table's own sort icon cycles through an unsorted state, so cairn draws its own arrow,
+    // on the sorted column only.
     fn render_th(
         &mut self,
         col: usize,
         _: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        let (key, name, _) = COLUMNS[col];
-        let arrow = match (col < 4 && key == self.key, self.ascending) {
-            (false, _) => "",
-            (true, true) => " ▲",
-            (true, false) => " ▼",
+        let (key, name) = COLUMNS[col];
+        let sorted = col < FOLDER && key == self.key;
+        let arrow = if self.ascending {
+            IconName::ChevronUp
+        } else {
+            IconName::ChevronDown
         };
-        div()
+        h_flex()
             .id(("header", col))
             .w_full()
-            .child(format!("{name}{arrow}"))
-            .when(col < 4, |header| {
+            .gap(tokens::SP_4)
+            .items_center()
+            .text_size(tokens::TEXT_CAPTION)
+            .when(col == SIZE, |header| header.justify_end())
+            .child(name)
+            .when(sorted, |header| {
+                header.child(Icon::new(arrow).size(tokens::SORT_ARROW))
+            })
+            .when(col < FOLDER, |header| {
                 header.on_click(cx.listener(move |table, _, _, cx| {
                     table.delegate_mut().click_header(key);
                     table.refresh(cx);
@@ -342,10 +444,25 @@ impl TableDelegate for FolderRows {
             .shown
             .get(row)
             .is_some_and(|e| self.selected.contains(&e.name));
-        // The table puts the hover colour (table_hover in the theme) on every row itself.
+        let group = SharedString::from(format!("row-{row}"));
+        // Hover and selection are one rounded layer inset from the list's edges; it sits behind the cells.
+        let layer = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(tokens::SELECTION_INSET)
+            .right(tokens::SELECTION_INSET)
+            .rounded(tokens::RADIUS_CONTROL);
+        let layer = if selected {
+            layer.bg(cx.theme().list_active)
+        } else {
+            let hover = cx.theme().list_hover;
+            layer.group_hover(group.clone(), move |style| style.bg(hover))
+        };
         div()
             .id(("row", row))
-            .when(selected, |d| d.bg(cx.theme().list_active))
+            .group(group)
+            .child(layer)
             .on_click(cx.listener(move |table, e: &ClickEvent, _, cx| {
                 if e.click_count() == 2 {
                     cx.emit(TableEvent::DoubleClickedRow(row));
@@ -364,25 +481,46 @@ impl TableDelegate for FolderRows {
         row: usize,
         col: usize,
         _: &mut Window,
-        _: &mut Context<TableState<Self>>,
+        cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
         let entry = &self.shown[row];
         let text = cell_text(entry, col, self.searching);
-        if col != 0 {
-            return div().child(text);
+        if col != NAME {
+            let color = cx.theme().muted_foreground;
+            return div().truncate().text_color(color).child(text);
         }
-        let (icon, color) = if entry.is_folder() {
-            (IconName::Folder, FOLDER_COLOR)
-        } else {
-            (IconName::File, FILE_COLOR)
-        };
+        let role = role_of(entry);
         div().child(
             h_flex()
-                .gap_2()
+                .gap(tokens::SP_8)
                 .items_center()
-                .child(Icon::new(icon).small().text_color(rgb(color)))
-                .child(text),
+                .child(
+                    Icon::new(role_icon(role))
+                        .small()
+                        .text_color(role.color(cx.theme().is_dark())),
+                )
+                .child(div().min_w_0().truncate().child(text)),
         )
+    }
+
+    fn render_empty(
+        &mut self,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let color = if self.unreadable.is_some() {
+            cx.theme().danger
+        } else {
+            cx.theme().muted_foreground
+        };
+        v_flex()
+            .size_full()
+            .items_center()
+            .justify_center()
+            .gap(tokens::SP_8)
+            .text_color(color)
+            .child(Icon::new(IconName::Inbox).size(tokens::EMPTY_ICON))
+            .child(div().child(self.empty_message().unwrap_or_default()))
     }
 
     fn cell_label(&self, row: usize, col: usize, _: &App) -> Option<SharedString> {
@@ -392,9 +530,11 @@ impl TableDelegate for FolderRows {
 
 #[cfg(test)]
 mod tests {
-    use super::{FolderRows, cell_text, size_text, type_text};
+    use super::{FolderRows, cell_text, kind_icons, role_of, size_text, type_text};
     use crate::model::entry::{Entry, Kind};
     use crate::model::sort::SortKey;
+    use crate::ui::tokens::{self, IconRole};
+    use gpui_kit::px;
 
     fn entry(name: &str, kind: Kind, size: u64, hidden: bool) -> Entry {
         Entry {
@@ -556,7 +696,7 @@ mod tests {
     #[test]
     fn size_text_units() {
         let f = |n| size_text(&entry("a", Kind::File, n, false));
-        assert_eq!(f(5), "5 bytes");
+        assert_eq!(f(5), "5 B");
         assert_eq!(f(1536), "1.5 KB");
         assert_eq!(f(5 * 1024 * 1024 * 1024), "5.0 GB");
         assert_eq!(size_text(&entry("d", Kind::Folder, 0, false)), "");
@@ -566,6 +706,91 @@ mod tests {
     fn type_text_cases() {
         assert_eq!(type_text(&entry("a.txt", Kind::File, 0, false)), "TXT file");
         assert_eq!(type_text(&entry("a", Kind::File, 0, false)), "File");
-        assert_eq!(type_text(&entry("a", Kind::Folder, 0, false)), "Folder");
+        assert_eq!(
+            type_text(&entry("a", Kind::Folder, 0, false)),
+            "File folder"
+        );
+    }
+
+    #[test]
+    fn kinds_come_from_the_extension() {
+        let role = |n: &str, k| role_of(&entry(n, k, 0, false));
+        assert_eq!(role("a", Kind::Folder), IconRole::Folder);
+        assert_eq!(role("a.x", Kind::Folder), IconRole::Folder);
+        assert_eq!(role("P.PNG", Kind::File), IconRole::Image);
+        assert_eq!(role("a.mkv", Kind::File), IconRole::Video);
+        assert_eq!(role("a.flac", Kind::File), IconRole::Audio);
+        assert_eq!(role("a.tar.gz", Kind::File), IconRole::Archive);
+        assert_eq!(role("main.rs", Kind::File), IconRole::Code);
+        assert_eq!(role("a.pdf", Kind::File), IconRole::Document);
+        assert_eq!(role("setup.exe", Kind::File), IconRole::Executable);
+        assert_eq!(role("a.unknown", Kind::File), IconRole::Other);
+        assert_eq!(role(".gitignore", Kind::File), IconRole::Other);
+        assert_eq!(role("noext", Kind::File), IconRole::Other);
+        assert_eq!(kind_icons().len(), IconRole::ALL.len());
+    }
+
+    #[test]
+    fn modified_column_is_blank_without_a_date() {
+        assert_eq!(cell_text(&entry("a", Kind::File, 1, false), 1, false), "");
+    }
+
+    #[test]
+    fn empty_messages_say_why_the_list_is_blank() {
+        let mut r = FolderRows::new();
+        assert_eq!(r.empty_message().as_deref(), Some("This folder is empty"));
+        r.set_entries(vec![entry("a.txt", Kind::File, 1, false)]);
+        assert_eq!(r.empty_message(), None);
+        r.set_filter("zzz");
+        assert_eq!(
+            r.empty_message().as_deref(),
+            Some("No items match the filter")
+        );
+        r.set_filter("");
+        r.start_search();
+        assert_eq!(r.empty_message().as_deref(), Some("No results"));
+        r.end_search();
+        r.set_entries(Vec::new());
+        r.set_unreadable(Some("Cannot open C:\\x: denied".into()));
+        assert_eq!(
+            r.empty_message().as_deref(),
+            Some("Cannot open C:\\x: denied")
+        );
+        r.set_entries(Vec::new());
+        assert_eq!(
+            r.empty_message().as_deref(),
+            Some("This folder is empty"),
+            "a fresh listing clears the unreadable state"
+        );
+    }
+
+    #[test]
+    fn hidden_only_folder_is_empty_too() {
+        let mut r = FolderRows::new();
+        r.set_entries(vec![entry("secret", Kind::File, 1, true)]);
+        assert_eq!(r.empty_message().as_deref(), Some("This folder is empty"));
+    }
+
+    #[test]
+    fn the_name_column_takes_the_width_the_others_leave() {
+        let mut r = FolderRows::new();
+        let fixed = tokens::COL_MODIFIED + tokens::COL_TYPE + tokens::COL_SIZE;
+        assert!(r.fit(px(1600.)));
+        assert_eq!(
+            r.name_width,
+            px(1600.) - tokens::SIDEBAR_WIDTH - tokens::LIST_GUTTER - fixed
+        );
+        assert!(!r.fit(px(1600.)), "same width changes nothing");
+        assert!(r.fit(px(300.)));
+        assert_eq!(
+            r.name_width,
+            tokens::COL_NAME_MIN,
+            "never narrower than the minimum"
+        );
+        r.fit(px(1600.));
+        let before = r.name_width;
+        r.start_search();
+        assert!(r.fit(px(1600.)));
+        assert_eq!(r.name_width, before - tokens::COL_FOLDER);
     }
 }

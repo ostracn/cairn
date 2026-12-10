@@ -3,7 +3,20 @@ use gpui_kit::*;
 use std::borrow::Cow;
 
 // The kit only embeds a small default icon set; the sidebar's places need these extras.
-icon_assets!(PlaceIcons, [House, Monitor, Download, Image, Music, Video]);
+icon_assets!(
+    PlaceIcons,
+    [
+        House,
+        Monitor,
+        Download,
+        Image,
+        Music,
+        Video,
+        FileArchive,
+        FileCode,
+        AppWindow
+    ]
+);
 
 /// The kit's default icons plus the place icons.
 pub struct AppAssets;
@@ -44,7 +57,11 @@ mod tests {
             IconName::Plus,
             IconName::Close,
             IconName::HardDrive,
+            IconName::ChevronUp,
+            IconName::ChevronDown,
+            IconName::FileText,
         ];
+        used.extend(crate::ui::rows::kind_icons());
         used.extend(place_icon_names());
         for icon in used {
             let path = icon.path();

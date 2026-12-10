@@ -14,6 +14,7 @@ use crate::ui::app::{
     RenameSelected, SelectAll, Undo,
 };
 use crate::ui::rows::{FolderRows, PAGE, Step};
+use crate::ui::tokens;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _,
@@ -24,6 +25,7 @@ use gpui_kit::component::{
     table::{DataTable, TableEvent, TableState},
     v_flex,
 };
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
 use std::io;
@@ -107,6 +109,7 @@ impl Tab {
                 .sortable(false)
                 .col_selectable(false)
                 .row_selectable(false)
+                .col_resizable(false)
         });
         let row_events = cx.subscribe_in(
             &table,
@@ -691,7 +694,19 @@ impl Tab {
         cx: &mut Context<Self>,
     ) {
         match result {
-            Err(e) => self.error = Some(format!("Cannot open {}: {e}", target.display())),
+            Err(e) => {
+                let message = format!("Cannot open {}: {e}", target.display());
+                // With nothing on screen to keep (first load, or a folder that went away), say it in the list.
+                let blank = matches!(nav, Nav::Refresh);
+                self.table.update(cx, |table, cx| {
+                    if blank {
+                        table.delegate_mut().set_entries(Vec::new());
+                        table.delegate_mut().set_unreadable(Some(message.clone()));
+                        table.refresh(cx);
+                    }
+                });
+                self.error = Some(message);
+            }
             Ok(entries) => {
                 match nav {
                     Nav::Visit => self.history.visit(target.clone()),
@@ -752,8 +767,38 @@ fn mover<A: Action>(
     cx.listener(move |tab, _: &A, _, cx| tab.move_selection(step, extend, cx))
 }
 
+/// An input drawn as one 32px field: soft fill, 4px radius, a 1px bottom stroke that becomes the accent ring on focus.
+fn field(input: &Entity<InputState>, window: &Window, cx: &App) -> Div {
+    let theme = cx.theme();
+    let focused = input.read(cx).focus_handle(cx).is_focused(window);
+    div()
+        .h(tokens::CONTROL_HEIGHT)
+        .flex()
+        .items_center()
+        .px(tokens::SP_8)
+        .rounded(tokens::RADIUS_CONTROL)
+        .bg(theme.list_hover)
+        .border_b_1()
+        .border_color(theme.border)
+        .when(focused, |d| d.border_2().border_color(theme.ring))
+        .child(
+            Input::new(input)
+                .appearance(false)
+                .bordered(false)
+                .focus_bordered(false),
+        )
+}
+
 impl Render for Tab {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let viewport = window.viewport_size().width;
+        self.table.update(cx, |table, cx| {
+            if table.delegate_mut().fit(viewport) {
+                table.refresh(cx);
+            }
+        });
+        let list_ring = self.focus.is_focused(window) && window.last_input_was_keyboard();
+        let ring = cx.theme().ring;
         let history = &self.history;
         v_flex()
             .size_full()
@@ -800,13 +845,15 @@ impl Render for Tab {
             .on_action(mover::<ExtendPageDown>(Step::By(PAGE), true, cx))
             .child(
                 h_flex()
-                    .gap_1()
-                    .px_2()
-                    .py_1()
+                    .gap(tokens::SP_4)
+                    .px(tokens::SP_8)
+                    .py(tokens::SP_4)
                     .items_center()
+                    .bg(cx.theme().table)
                     .child(
                         Button::new("back")
                             .ghost()
+                            .rounded(tokens::RADIUS_CONTROL)
                             .icon(IconName::ArrowLeft)
                             .tooltip("Back")
                             .disabled(!history.can_back())
@@ -815,6 +862,7 @@ impl Render for Tab {
                     .child(
                         Button::new("forward")
                             .ghost()
+                            .rounded(tokens::RADIUS_CONTROL)
                             .icon(IconName::ArrowRight)
                             .tooltip("Forward")
                             .disabled(!history.can_forward())
@@ -823,6 +871,7 @@ impl Render for Tab {
                     .child(
                         Button::new("up")
                             .ghost()
+                            .rounded(tokens::RADIUS_CONTROL)
                             .icon(IconName::ArrowUp)
                             .tooltip("Up (Backspace)")
                             .disabled(history.up_target().is_none())
@@ -831,14 +880,24 @@ impl Render for Tab {
                     .child(
                         Button::new("refresh")
                             .ghost()
+                            .rounded(tokens::RADIUS_CONTROL)
                             .icon(IconName::RefreshCw)
                             .tooltip("Refresh (F5)")
                             .on_click(cx.listener(|tab, _, window, cx| tab.refresh(window, cx))),
                     )
-                    .child(div().flex_1().px_1().child(Input::new(&self.address)))
-                    .child(div().w(px(260.)).child(Input::new(&self.filter)))
                     .child(
-                        div().pl_3().child(
+                        div()
+                            .flex_1()
+                            .px(tokens::SP_4)
+                            .child(field(&self.address, window, cx)),
+                    )
+                    .child(
+                        div()
+                            .w(tokens::FILTER_WIDTH)
+                            .child(field(&self.filter, window, cx)),
+                    )
+                    .child(
+                        div().pl(tokens::SP_24).child(
                             Switch::new("hidden")
                                 .label("Show hidden items")
                                 .checked(self.show_hidden)
@@ -850,9 +909,9 @@ impl Render for Tab {
             )
             .children(self.search.as_ref().map(|search| {
                 h_flex()
-                    .gap_2()
-                    .px_2()
-                    .pb_1()
+                    .gap(tokens::SP_8)
+                    .px(tokens::SP_8)
+                    .pb(tokens::SP_4)
                     .child(Self::search_summary(search))
                     .child(
                         Button::new("search-stop")
@@ -869,17 +928,17 @@ impl Render for Tab {
             }))
             .children(self.error.iter().chain(self.notice.iter()).map(|message| {
                 div()
-                    .px_2()
-                    .pb_1()
+                    .px(tokens::SP_8)
+                    .pb(tokens::SP_4)
                     .text_color(cx.theme().danger)
                     .child(message.clone())
             }))
             .children(self.prompt.as_ref().map(|prompt| {
                 match prompt {
                     Prompt::Rename { input, .. } => h_flex()
-                        .gap_2()
-                        .px_2()
-                        .pb_1()
+                        .gap(tokens::SP_8)
+                        .px(tokens::SP_8)
+                        .pb(tokens::SP_4)
                         .child("Rename to")
                         .child(div().flex_1().child(Input::new(input)))
                         .child(Button::new("rename-ok").label("Rename").on_click(
@@ -895,9 +954,9 @@ impl Render for Tab {
                         )
                         .into_any_element(),
                     Prompt::ConfirmDelete(entries) => h_flex()
-                        .gap_2()
-                        .px_2()
-                        .pb_1()
+                        .gap(tokens::SP_8)
+                        .px(tokens::SP_8)
+                        .pb(tokens::SP_4)
                         .child(format!(
                             "Delete {} item(s) permanently? This cannot be undone.",
                             entries.len()
@@ -920,11 +979,17 @@ impl Render for Tab {
                 div()
                     .flex_1()
                     .min_h_0()
+                    .border_2()
+                    .border_color(if list_ring {
+                        ring
+                    } else {
+                        gpui_kit::transparent_black()
+                    })
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|tab, _, window, cx| tab.focus.focus(window, cx)),
                     )
-                    .child(DataTable::new(&self.table)),
+                    .child(DataTable::new(&self.table).bordered(false)),
             )
     }
 }
@@ -950,6 +1015,49 @@ mod tests {
     fn sorted(mut v: Vec<String>) -> Vec<String> {
         v.sort();
         v
+    }
+
+    fn empty_message(
+        tab: &gpui_kit::Entity<Tab>,
+        cx: &mut gpui_kit::VisualTestContext,
+    ) -> Option<String> {
+        tab.read_with(cx, |t, cx| t.table.read(cx).delegate().empty_message())
+    }
+
+    #[gpui_kit::test]
+    fn an_empty_folder_says_so_and_a_filled_one_does_not(cx: &mut TestAppContext) {
+        setup(cx);
+        let a = TempDir::new("tab-empty");
+        let start = a.0.clone();
+        let (tab, cx) = cx.add_window_view(|window, cx| Tab::new(start, window, cx));
+        cx.run_until_parked();
+        assert_eq!(
+            empty_message(&tab, cx).as_deref(),
+            Some("This folder is empty")
+        );
+        fs::write(a.0.join("x.txt"), b"x").unwrap();
+        cx.update(|window, cx| tab.update(cx, |t, cx| t.refresh(window, cx)));
+        cx.run_until_parked();
+        assert_eq!(empty_message(&tab, cx), None);
+    }
+
+    #[gpui_kit::test]
+    fn an_unreadable_folder_says_why_in_the_list(cx: &mut TestAppContext) {
+        setup(cx);
+        let a = TempDir::new("tab-gone");
+        let gone = a.0.join("gone");
+        let (tab, cx) = cx.add_window_view(|window, cx| Tab::new(gone.clone(), window, cx));
+        cx.run_until_parked();
+        let message = empty_message(&tab, cx).unwrap();
+        assert!(message.starts_with("Cannot open"), "{message}");
+        // Reading it fine again clears the message.
+        fs::create_dir(&gone).unwrap();
+        cx.update(|window, cx| tab.update(cx, |t, cx| t.refresh(window, cx)));
+        cx.run_until_parked();
+        assert_eq!(
+            empty_message(&tab, cx).as_deref(),
+            Some("This folder is empty")
+        );
     }
 
     #[gpui_kit::test]
