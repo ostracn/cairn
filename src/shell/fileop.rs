@@ -95,8 +95,8 @@ pub fn new_folder(parent: &Path, name: &str, ui: Ui) -> Result<()> {
     run(ui, |op| unsafe { op.NewItem(&parent_item, FILE_ATTRIBUTE_DIRECTORY.0, PCWSTR(name.as_ptr()), PCWSTR::null(), None) }, false)
 }
 
+/// Callers validate user-typed names; undo passes names read from disk, which must always work.
 pub fn rename(path: &Path, new_name: &str, ui: Ui) -> Result<Undo> {
-    check_name(new_name)?;
     if path.with_file_name(new_name).exists() {
         return Err(Error::from(ERROR_ALREADY_EXISTS.to_hresult()));
     }
