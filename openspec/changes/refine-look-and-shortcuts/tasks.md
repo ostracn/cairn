@@ -45,8 +45,8 @@
 ## 7. Integration checks
 
 - [x] 7.1 `cargo clippy --all-targets -- -D warnings` and `cargo test` pass
-- [ ] 7.2 Add the new scenarios to a `checks.md` table as in add-explorer-core, citing tests or listing hand checks
-- [ ] 7.3 Update the README: settings file, the shortcut table, and the transparency switch
+- [x] 7.2 Add the new scenarios to a `checks.md` table as in add-explorer-core, citing tests or listing hand checks
+- [x] 7.3 Update the README: settings file, the shortcut table, and the transparency switch
 
 ## Workflow follow-up
 

@@ -3,7 +3,12 @@
 use crate::model::entry::human_size;
 
 /// "12 items", then "3 selected, 4.5 MB" when something is selected, then the mode label if any.
-pub fn status_text(items: usize, selected: usize, selected_bytes: u64, mode: Option<&str>) -> String {
+pub fn status_text(
+    items: usize,
+    selected: usize,
+    selected_bytes: u64,
+    mode: Option<&str>,
+) -> String {
     let mut text = format!("{items} {}", if items == 1 { "item" } else { "items" });
     if selected > 0 {
         text.push_str(&format!(

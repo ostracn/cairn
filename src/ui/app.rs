@@ -503,6 +503,13 @@ impl Render for Explorer {
                 cx.listener(|this, _: &OpenInNewTab, window, cx| this.open_in_new_tab(window, cx)),
             )
             .on_action(cx.listener(|this, _: &ShowShortcuts, _, cx| this.toggle_shortcuts(cx)))
+            .capture_action(cx.listener(|this, _: &CancelPrompt, _, cx| {
+                if this.shortcuts.is_some() {
+                    this.shortcuts = None;
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+            }))
             .on_action(cx.listener(|this, _: &Refresh, window, cx| {
                 this.active_tab()
                     .update(cx, |tab, cx| tab.refresh(window, cx));
@@ -709,6 +716,20 @@ mod tests {
         cx.update(|window, cx| window.press("ctrl-enter", cx));
         cx.run_until_parked();
         assert_eq!(count(cx), 2);
+    }
+
+    #[gpui_kit::test]
+    fn escape_closes_the_f1_list_before_anything_else(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            super::bind_keys(cx);
+        });
+        let (explorer, cx) = cx.add_window_view(Explorer::new);
+        cx.run_until_parked();
+        cx.update(|window, cx| window.press("f1", cx));
+        assert!(explorer.read_with(cx, |e, _| e.shortcut_rows().is_some()));
+        cx.update(|window, cx| window.press("escape", cx));
+        assert!(explorer.read_with(cx, |e, _| e.shortcut_rows().is_none()));
     }
 
     #[gpui_kit::test]

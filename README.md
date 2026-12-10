@@ -19,7 +19,50 @@ A fast file explorer for Windows, written in Rust with GPUI.
 - Rust stable with the MSVC toolchain (`rustup default stable-x86_64-pc-windows-msvc`)
 - Visual Studio Build Tools with the "Desktop development with C++" workload
 
-The translucent window backdrop needs Windows Settings > Personalization > Colors > Transparency effects turned on.
+
+## Settings
+
+cairn reads `%APPDATA%\cairn\settings.json`. Press F1 and choose "Open settings file" to create it with an example. It is read at start-up and again whenever you switch back to cairn.
+
+```json
+{
+  "transparency": true,
+  "shortcuts": {
+    "ctrl-d": "delete",
+    "f9": null
+  }
+}
+```
+
+- `shortcuts` maps a key to a command name; `null` removes a default. Unmentioned keys keep their defaults. Problems (bad JSON, unknown command, unreadable key) never stop cairn: it keeps what it could read and shows a bar listing them.
+- `transparency` (default true) turns the translucent backdrop on or off. With Windows' Transparency effects on, cairn shows the blurred acrylic backdrop. With it off (Settings > Personalization > Colors), cairn still shows a plain see-through backdrop instead of going opaque. Set `transparency` to false for a solid window.
+
+### Default shortcuts
+
+| Command | Keys |
+|---|---|
+| open / open_in_new_tab | Enter / Ctrl+Enter |
+| copy / cut / paste | Ctrl+C, Ctrl+Insert / Ctrl+X / Ctrl+V, Shift+Insert |
+| undo | Ctrl+Z |
+| rename | F2 |
+| delete / delete_permanently | Delete, Ctrl+- / Shift+Delete |
+| new_folder | Ctrl+Shift+N, Ctrl+Shift+= |
+| select_all / select_one / toggle_selection | Ctrl+A / Shift+Space / Ctrl+Space |
+| add_to_selection_mode / extend_mode | Shift+F8 / F8 (Space toggles in add mode; Escape or the same key ends a mode) |
+| move_up, move_down, move_home, move_end, page_up, page_down | Up, Down, Home, End, PageUp, PageDown |
+| move_first / move_last | Ctrl+Up, Ctrl+Home / Ctrl+Down, Ctrl+End |
+| extend_* | the move keys with Shift |
+| next_tab / previous_tab | Ctrl+PageDown, Ctrl+Tab / Ctrl+PageUp, Ctrl+Shift+Tab |
+| new_tab / close_tab | Ctrl+T, Shift+F11 / Ctrl+W, Ctrl+F4 |
+| go_to / find | Ctrl+G, Ctrl+L, Alt+D / Ctrl+F |
+| refresh | F5, F9 |
+| properties | Alt+Enter, Ctrl+1 |
+| context_menu | Shift+F10, Menu key |
+| back / forward / up | Alt+Left / Alt+Right / Alt+Up, Backspace |
+| cancel | Escape |
+| show_shortcuts | F1 (Escape closes the list) |
+
+F1 always shows the current table, with your own keys marked.
 
 ## Build and run
 
