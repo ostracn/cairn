@@ -125,18 +125,16 @@ impl Explorer {
         if self.shortcuts.is_some() {
             self.shortcuts = None;
         } else {
-            self.show_shortcuts(&settings::load().0.shortcuts);
+            if let Some(problems) = super::keys::reload(cx) {
+                self.problems = problems;
+            }
+            self.shortcuts = Some(super::keys::listing(cx));
         }
         cx.notify();
     }
 
-    fn show_shortcuts(&mut self, overrides: &[(String, Option<String>)]) {
-        let (merged, _) = keymap::merge(keymap::defaults(), overrides);
-        self.shortcuts = Some(keymap::listing(&merged));
-    }
-
     fn open_settings_file(&mut self, cx: &mut Context<Self>) {
-        let result = match settings::path() {
+        let result = match super::keys::settings_path(cx) {
             Some(path) => settings::ensure_file(&path)
                 .map_err(|e| e.to_string())
                 .and_then(|()| open::open(&path).map_err(|e| e.message().to_string())),
@@ -734,13 +732,18 @@ mod tests {
 
     #[gpui_kit::test]
     fn f1_list_shows_commands_with_the_users_keys_marked(cx: &mut TestAppContext) {
-        cx.update(gpui_kit::init);
+        let dir = crate::model::listing::tests::TempDir::new("f1-list");
+        let file = dir.0.join("settings.json");
+        std::fs::write(&file, r#"{"shortcuts": {"ctrl-d": "delete"}}"#).unwrap();
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            let (s, _) = crate::model::settings::load_from(&file);
+            crate::ui::keys::install(cx, &s.shortcuts, Some(file.clone()));
+        });
         let (explorer, cx) = cx.add_window_view(Explorer::new);
         cx.run_until_parked();
         assert!(explorer.read_with(cx, |e, _| e.shortcut_rows().is_none()));
-        explorer.update(cx, |e, _| {
-            e.show_shortcuts(&[("ctrl-d".to_string(), Some("delete".to_string()))])
-        });
+        explorer.update(cx, |e, cx| e.toggle_shortcuts(cx));
         cx.run_until_parked();
         let rows = explorer.read_with(cx, |e, _| e.shortcut_rows().unwrap().to_vec());
         let delete = rows.iter().find(|r| r.name == "delete").unwrap();

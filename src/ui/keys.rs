@@ -11,6 +11,7 @@ struct Installed {
     stamp: Option<SystemTime>,
     // Everything bound before cairn's own keys (text boxes, lists): replacing the table must keep these.
     framework: Vec<KeyBinding>,
+    merged: Vec<keymap::Binding>,
 }
 
 impl Global for Installed {}
@@ -30,11 +31,12 @@ pub fn install(
         None => cx.key_bindings().borrow().bindings().cloned().collect(),
     };
     let stamp = path.as_deref().and_then(stamp_of);
-    let problems = apply(cx, &framework, shortcuts);
+    let (problems, merged) = apply(cx, &framework, shortcuts);
     cx.set_global(Installed {
         path,
         stamp,
         framework,
+        merged,
     });
     problems
 }
@@ -43,7 +45,7 @@ fn apply(
     cx: &mut App,
     framework: &[KeyBinding],
     shortcuts: &[(String, Option<String>)],
-) -> Vec<String> {
+) -> (Vec<String>, Vec<keymap::Binding>) {
     let (merged, mut problems) = keymap::merge(keymap::defaults(), shortcuts);
     let mut bound = Vec::new();
     for binding in &merged {
@@ -80,7 +82,23 @@ fn apply(
     }
     cx.clear_key_bindings();
     cx.bind_keys(framework.iter().cloned().chain(bound));
-    problems
+    (problems, merged)
+}
+
+/// The shortcut list as the installed key table holds it.
+pub fn listing(cx: &App) -> Vec<keymap::ListRow> {
+    match cx.try_global::<Installed>() {
+        Some(installed) => keymap::listing(&installed.merged),
+        None => keymap::listing(&keymap::defaults()),
+    }
+}
+
+/// The settings file the keys were installed from.
+pub fn settings_path(cx: &App) -> Option<PathBuf> {
+    match cx.try_global::<Installed>() {
+        Some(installed) => installed.path.clone(),
+        None => settings::path(),
+    }
 }
 
 /// Rebuilds the table when the settings file changed since it was last read; None means no change.
@@ -93,8 +111,11 @@ pub fn reload(cx: &mut App) -> Option<Vec<String>> {
     }
     let framework = installed.framework.clone();
     let (settings, mut problems) = settings::load_from(&path);
-    problems.extend(apply(cx, &framework, &settings.shortcuts));
-    cx.global_mut::<Installed>().stamp = stamp;
+    let (applied, merged) = apply(cx, &framework, &settings.shortcuts);
+    problems.extend(applied);
+    let installed = cx.global_mut::<Installed>();
+    installed.stamp = stamp;
+    installed.merged = merged;
     Some(problems)
 }
 

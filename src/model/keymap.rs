@@ -335,15 +335,16 @@ pub fn canonical_key(key: &str) -> Result<String, String> {
 /// A key that types text (a bare letter, digit or space, with or without Shift) must leave a
 /// focused text box alone, so its binding only applies outside inputs.
 pub fn context(base: &str, key: &str) -> String {
+    // A chord is decided by its first stroke, the one that reaches a focused text box.
     let typing = canonical_key(key).is_ok_and(|k| {
+        let k = k.split(' ').next().unwrap_or("").to_string();
         let last = if k.ends_with('-') {
             "-"
         } else {
             k.rsplit('-').next().unwrap_or("")
         };
         let held = k[..k.len() - last.len()].trim_end_matches('-');
-        !k.contains(' ')
-            && held
+        held
                 .split('-')
                 .filter(|m| !m.is_empty())
                 .all(|m| m == "shift")
@@ -538,5 +539,7 @@ mod tests {
             assert_eq!(context("Tab", key), "Tab && !Input", "{key}");
         }
         assert_eq!(context("Tab", "ctrl-k d"), "Tab");
+        assert_eq!(context("Tab", "f8 g"), "Tab");
+        assert_eq!(context("Tab", "Shift-G d"), "Tab && !Input");
     }
 }
