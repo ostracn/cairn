@@ -176,6 +176,11 @@ impl FolderRows {
         self.rebuild();
     }
 
+    /// How many rows the table shows.
+    pub fn count(&self) -> usize {
+        self.shown.len()
+    }
+
     pub fn entry(&self, row: usize) -> Option<&Entry> {
         self.shown.get(row)
     }

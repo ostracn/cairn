@@ -14,6 +14,7 @@ use crate::ui::app::{
     RenameSelected, SelectAll, Undo,
 };
 use crate::ui::rows::{FolderRows, PAGE, Step};
+use crate::ui::status::status_text;
 use crate::ui::tokens;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
@@ -768,7 +769,7 @@ fn mover<A: Action>(
 }
 
 /// An input drawn as one 32px field: soft fill, 4px radius, a 1px bottom stroke that becomes the accent ring on focus.
-fn field(input: &Entity<InputState>, window: &Window, cx: &App) -> Div {
+fn field(input: &Entity<InputState>, name: &'static str, window: &Window, cx: &App) -> Div {
     let theme = cx.theme();
     let focused = input.read(cx).focus_handle(cx).is_focused(window);
     div()
@@ -783,10 +784,36 @@ fn field(input: &Entity<InputState>, window: &Window, cx: &App) -> Div {
         .when(focused, |d| d.border_2().border_color(theme.ring))
         .child(
             Input::new(input)
+                .aria_label(name)
                 .appearance(false)
                 .bordered(false)
                 .focus_bordered(false),
         )
+}
+
+impl Tab {
+    fn status_bar(&self, cx: &App) -> impl IntoElement {
+        let rows = self.table.read(cx).delegate();
+        let selected = rows.selected_entries();
+        let text = status_text(
+            rows.count(),
+            selected.len(),
+            selected.iter().map(|e| e.size).sum(),
+            None,
+        );
+        h_flex()
+            .id("status-bar")
+            .role(Role::Status)
+            .aria_label(text.clone())
+            .h(tokens::STATUS_HEIGHT)
+            .flex_shrink_0()
+            .items_center()
+            .px(tokens::SP_12)
+            .text_size(tokens::TEXT_CAPTION)
+            .text_color(cx.theme().muted_foreground)
+            .bg(cx.theme().table)
+            .child(text)
+    }
 }
 
 impl Render for Tab {
@@ -856,6 +883,7 @@ impl Render for Tab {
                             .rounded(tokens::RADIUS_CONTROL)
                             .icon(IconName::ArrowLeft)
                             .tooltip("Back")
+                            .accessibility_label("Back")
                             .disabled(!history.can_back())
                             .on_click(cx.listener(|tab, _, window, cx| tab.back(window, cx))),
                     )
@@ -865,6 +893,7 @@ impl Render for Tab {
                             .rounded(tokens::RADIUS_CONTROL)
                             .icon(IconName::ArrowRight)
                             .tooltip("Forward")
+                            .accessibility_label("Forward")
                             .disabled(!history.can_forward())
                             .on_click(cx.listener(|tab, _, window, cx| tab.forward(window, cx))),
                     )
@@ -874,6 +903,7 @@ impl Render for Tab {
                             .rounded(tokens::RADIUS_CONTROL)
                             .icon(IconName::ArrowUp)
                             .tooltip("Up (Backspace)")
+                            .accessibility_label("Up")
                             .disabled(history.up_target().is_none())
                             .on_click(cx.listener(|tab, _, window, cx| tab.up(window, cx))),
                     )
@@ -883,18 +913,19 @@ impl Render for Tab {
                             .rounded(tokens::RADIUS_CONTROL)
                             .icon(IconName::RefreshCw)
                             .tooltip("Refresh (F5)")
+                            .accessibility_label("Refresh")
                             .on_click(cx.listener(|tab, _, window, cx| tab.refresh(window, cx))),
                     )
                     .child(
                         div()
                             .flex_1()
                             .px(tokens::SP_4)
-                            .child(field(&self.address, window, cx)),
+                            .child(field(&self.address, "Address", window, cx)),
                     )
                     .child(
                         div()
                             .w(tokens::FILTER_WIDTH)
-                            .child(field(&self.filter, window, cx)),
+                            .child(field(&self.filter, "Filter", window, cx)),
                     )
                     .child(
                         div().pl(tokens::SP_24).child(
@@ -940,7 +971,11 @@ impl Render for Tab {
                         .px(tokens::SP_8)
                         .pb(tokens::SP_4)
                         .child("Rename to")
-                        .child(div().flex_1().child(Input::new(input)))
+                        .child(
+                            div()
+                                .flex_1()
+                                .child(Input::new(input).aria_label("New name")),
+                        )
                         .child(Button::new("rename-ok").label("Rename").on_click(
                             cx.listener(|tab, _, window, cx| tab.commit_rename(window, cx)),
                         ))
@@ -991,6 +1026,7 @@ impl Render for Tab {
                     )
                     .child(DataTable::new(&self.table).bordered(false)),
             )
+            .child(self.status_bar(cx))
     }
 }
 
@@ -1058,6 +1094,26 @@ mod tests {
             empty_message(&tab, cx).as_deref(),
             Some("This folder is empty")
         );
+    }
+
+    #[gpui_kit::test]
+    fn toolbar_buttons_have_accessible_names(cx: &mut TestAppContext) {
+        setup(cx);
+        let a = TempDir::new("tab-a11y");
+        fs::write(a.0.join("one.txt"), "x").unwrap();
+        let (_tab, cx) = cx.add_window_view(|window, cx| Tab::new(a.0.clone(), window, cx));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            for (id, name) in [
+                ("back", "Back"),
+                ("forward", "Forward"),
+                ("up", "Up"),
+                ("refresh", "Refresh"),
+            ] {
+                assert_eq!(window.find(id).label(), Some(name), "{id}");
+            }
+        });
     }
 
     #[gpui_kit::test]

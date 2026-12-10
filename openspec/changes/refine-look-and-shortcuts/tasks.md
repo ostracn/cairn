@@ -20,8 +20,8 @@
 
 ## 3. Status bar and accessible names
 
-- [ ] 3.1 Status bar with the item count, selected count with total size, and mode label; unit-test the text it builds
-- [ ] 3.2 Give every control an accessible name, including back, forward, up, refresh, new tab, close tab and the address bar; verify with the lead's UI Automation check that no button, edit or tab item has an empty name
+- [x] 3.1 Status bar with the item count, selected count with total size, and mode label; unit-test the text it builds
+- [x] 3.2 Give every control an accessible name, including back, forward, up, refresh, new tab, close tab and the address bar; verify with the lead's UI Automation check that no button, edit or tab item has an empty name
 
 ## 4. Shortcuts as data
 

@@ -275,6 +275,7 @@ impl Explorer {
                     .small()
                     .icon(IconName::Close)
                     .tooltip("Dismiss")
+                .accessibility_label("Dismiss problems")
                     .on_click(cx.listener(|this, _, _, cx| this.dismiss_problems(cx))),
             )
     }
@@ -303,6 +304,7 @@ impl Render for Explorer {
                                 .xsmall()
                                 .icon(IconName::Close)
                                 .tooltip("Close tab (Ctrl+W)")
+                                .accessibility_label("Close tab")
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     // The click must not also reach the tab underneath and select it.
                                     cx.stop_propagation();
@@ -328,6 +330,7 @@ impl Render for Explorer {
                     .rounded(tokens::RADIUS_CONTROL)
                     .icon(IconName::Plus)
                     .tooltip("New tab (Ctrl+T)")
+                    .accessibility_label("New tab")
                     .on_click(cx.listener(|this, _, window, cx| this.new_tab(window, cx))),
             );
         let sidebar = Sidebar::<SidebarGroup<PlaceItem>>::new("places")

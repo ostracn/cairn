@@ -17,6 +17,7 @@ pub const RADIUS_CONTROL: Pixels = px(4.);
 pub const RADIUS_PANEL: Pixels = px(8.);
 
 pub const CONTROL_HEIGHT: Pixels = px(32.);
+pub const STATUS_HEIGHT: Pixels = px(28.);
 pub const SIDEBAR_WIDTH: Pixels = px(220.);
 pub const TAB_MAX_WIDTH: Pixels = px(200.);
 pub const FILTER_WIDTH: Pixels = px(260.);
