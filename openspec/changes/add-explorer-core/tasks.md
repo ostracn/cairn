@@ -34,13 +34,13 @@
 
 ## 5. File operations
 
-- [ ] 5.1 Implement `shell/fileop.rs` around `IFileOperation`: new folder, rename, copy, move, delete (Recycle Bin or permanent); verify integration tests in a temp folder for each, including that copy onto an existing name with no confirmation flags does not overwrite
+- [x] 5.1 Implement `shell/fileop.rs` around `IFileOperation`: new folder, rename, copy, move, delete (Recycle Bin or permanent); verify integration tests in a temp folder for each, including that copy onto an existing name with no confirmation flags does not overwrite
 - [ ] 5.2 Wire New folder (Ctrl+Shift+N, name from `names.rs`, starts rename), F2 rename with validation messages, Delete and Shift+Delete with confirmation; verify each scenario in the file-operations spec by hand
 - [ ] 5.3 Implement `shell/clipboard.rs` (write and read CF_HDROP plus Preferred DropEffect) and wire Ctrl+C, Ctrl+X, Ctrl+V; verify copying in Explorer and pasting in cairn, and the reverse, by hand, plus a unit test that a written file list reads back the same
-- [ ] 5.4 Prove the undo approach: try Windows' undo record from cairn; if it cannot be triggered, implement cairn's own last-operation record per the design; verify Ctrl+Z undoes a rename, a copy and a move
-- [ ] 5.5 Show operation errors (file in use, access denied) as notifications and refresh after every operation; verify by deleting a file held open by another process
+- [x] 5.4 Prove the undo approach: try Windows' undo record from cairn; if it cannot be triggered, implement cairn's own last-operation record per the design; verify Ctrl+Z undoes a rename, a copy and a move
+- [x] 5.5 Show operation errors (file in use, access denied) as notifications and refresh after every operation; verify by deleting a file held open by another process
 - [ ] 5.6 Manual check: delete to Recycle Bin and restore, a 5 GB copy shows progress and cancels, and the cairn window repaints during it
-- [ ] 5.7 Write `docs/learn/05-com-and-error-handling.md` (COM objects and `Drop`, turning Windows errors into messages, why cairn never overwrites) and verify the pointers exist
+- [x] 5.7 Write `docs/learn/05-com-and-error-handling.md` (COM objects and `Drop`, turning Windows errors into messages, why cairn never overwrites) and verify the pointers exist
 
 ## 6. Search
 

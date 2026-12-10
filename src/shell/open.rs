@@ -1,12 +1,13 @@
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
-use windows::Win32::UI::Shell::{SEE_MASK_INVOKEIDLIST, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
+use windows::Win32::UI::Shell::{SEE_MASK_FLAG_NO_UI, SEE_MASK_INVOKEIDLIST, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{PCWSTR, w};
 
 /// Open a file with the program Windows has chosen for it.
 pub fn open(path: &Path) -> windows::core::Result<()> {
-    run(path, PCWSTR::null(), SEE_MASK_NOASYNC)
+    // No Windows error box: the caller shows its own message, and tests must never wait on a click.
+    run(path, PCWSTR::null(), SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI)
 }
 
 /// Show the Windows Properties dialog. Wired to Alt+Enter in task 7.2.

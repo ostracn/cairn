@@ -60,6 +60,17 @@ impl FolderRows {
         self.selected = self.shown.iter().map(|e| e.name.clone()).collect();
     }
 
+    /// Select exactly these names (those still in the folder), e.g. a folder that was just made.
+    pub fn select_names(&mut self, names: &[String]) {
+        self.selected = self.shown.iter().filter(|e| names.contains(&e.name)).map(|e| e.name.clone()).collect();
+        self.anchor = names.first().cloned();
+    }
+
+    /// Every name in the folder, hidden ones too, so new names never clash with them.
+    pub fn all_names(&self) -> Vec<String> {
+        self.all.iter().map(|e| e.name.clone()).collect()
+    }
+
     /// The selected entries in the order the table shows them.
     pub fn selected_entries(&self) -> Vec<Entry> {
         self.shown.iter().filter(|e| self.selected.contains(&e.name)).cloned().collect()
